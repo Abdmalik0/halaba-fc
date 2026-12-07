@@ -174,6 +174,20 @@ export interface EdgeClubSnapshot {
 }
 
 const FALLBACK_NEXT_MATCH: EdgeMatchSnapshot = {
+  id: 'm-epl-rd9',
+  competitionName: 'Ethiopian Premier League 2026/27 - Round 9',
+  date: '2026-12-11',
+  kickoffTime: '15:30',
+  venue: 'Addis Ababa Stadium',
+  homeName: 'Ethiopia Nigd Bank (CBE SA)',
+  awayName: 'Halaba Ketema',
+  homeIsHalaba: false,
+  awayIsHalaba: true,
+  status: 'UPCOMING',
+  round: 'Round 9',
+};
+
+const FALLBACK_LATEST_RESULT: EdgeMatchSnapshot = {
   id: 'm-epl-rd8',
   competitionName: 'Ethiopian Premier League 2026/27 - Round 8',
   date: '2026-12-06',
@@ -183,23 +197,9 @@ const FALLBACK_NEXT_MATCH: EdgeMatchSnapshot = {
   awayName: 'Halaba Ketema',
   homeIsHalaba: false,
   awayIsHalaba: true,
-  status: 'UPCOMING',
-  round: 'Round 8',
-};
-
-const FALLBACK_LATEST_RESULT: EdgeMatchSnapshot = {
-  id: 'm-epl-rd7',
-  competitionName: 'Ethiopian Premier League 2026/27 - Round 7',
-  date: '2026-11-30',
-  kickoffTime: '15:00',
-  venue: 'Adama Science & Tech Stadium',
-  homeName: 'Halaba Ketema',
-  awayName: 'Sidama Coffee SC',
-  homeIsHalaba: true,
-  awayIsHalaba: false,
   status: 'FINISHED',
   score: { home: 1, away: 1 },
-  round: 'Round 7',
+  round: 'Round 8',
 };
 
 const FALLBACK_STANDINGS: EdgeStandingSnapshot[] = BASE_EPL_STANDINGS.map((s, idx) => ({

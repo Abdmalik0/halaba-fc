@@ -242,7 +242,7 @@ export const initialMatches: Match[] = [
     round: 'Round 7',
     summary: 'Ethiopian Coffee SC 1 - 1 Halaba Ketema (November 27, 2026). Shimekt Gugsa equalized from the penalty spot in the 55th minute to earn a vital away point at Addis Ababa Stadium.',
   },
-  // Round 8 (Upcoming - Dec 06, 2026)
+  // Round 8 (Completed - Dec 06, 2026) [FT]
   {
     id: 'm-epl-rd8',
     competition: 'ETHIOPIAN_PREMIER_LEAGUE',
@@ -262,28 +262,30 @@ export const initialMatches: Match[] = [
       isHalaba: true,
       logo: '/api/club-badge?b=ol9g9y1790265506.png',
     },
-    status: 'UPCOMING',
+    status: 'FINISHED',
+    score: { home: 1, away: 1 },
     round: 'Round 8',
+    summary: 'Saint George SC 1 - 1 Halaba Ketema (December 6, 2026) — Ethiopian Premier League Round 8.',
   },
-  // Round 9 (Upcoming - Dec 12, 2026)
+  // Round 9 (Upcoming - Dec 11, 2026)
   {
     id: 'm-epl-rd9',
     competition: 'ETHIOPIAN_PREMIER_LEAGUE',
     competitionName: 'Ethiopian Premier League 2026/27 - Round 9',
-    date: '2026-12-12',
-    kickoffTime: '15:00',
-    venue: 'Halaba Stadium, Halaba Kulito',
+    date: '2026-12-11',
+    kickoffTime: '15:30',
+    venue: 'Addis Ababa Stadium',
     homeTeam: {
-      id: 'halaba',
-      name: 'Halaba Ketema',
-      isHalaba: true,
-      logo: '/api/club-badge?b=ol9g9y1790265506.png',
-    },
-    awayTeam: {
       id: 'cbe_sa',
       name: 'Ethiopia Nigd Bank (CBE SA)',
       isHalaba: false,
       logo: '/api/club-badge?b=fn7am21727368578.png',
+    },
+    awayTeam: {
+      id: 'halaba',
+      name: 'Halaba Ketema',
+      isHalaba: true,
+      logo: '/api/club-badge?b=ol9g9y1790265506.png',
     },
     status: 'UPCOMING',
     round: 'Round 9',
