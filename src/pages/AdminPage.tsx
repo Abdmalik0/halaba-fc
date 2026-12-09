@@ -101,6 +101,10 @@ export const AdminPage: React.FC = () => {
     memberships,
     updateMembershipStatus,
     deleteMembership,
+    membershipPayments,
+    isPaymentRecordsLoading,
+    refreshAdminPaymentRecords,
+    syncD1MembershipToFirestore,
     news,
     addNewsArticle,
     updateNewsArticle,
@@ -207,8 +211,16 @@ export const AdminPage: React.FC = () => {
     }
   }, [isAdminLoggedIn, adminTab, standingsCompetition, standingsSeason, loadStandingsForScope]);
 
+  useEffect(() => {
+    if (isAdminLoggedIn && (adminTab === 'memberships' || adminTab === 'shop')) {
+      void refreshAdminPaymentRecords();
+    }
+  }, [isAdminLoggedIn, adminTab, refreshAdminPaymentRecords]);
+
   // Shop admin sub-tab & modal states
   const [shopSubTab, setShopSubTab] = useState<'items' | 'orders' | 'donations'>('items');
+  const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
+  const [isSyncingMemberships, setIsSyncingMemberships] = useState(false);
   const [isShopModalOpen, setIsShopModalOpen] = useState(false);
   const [editingShopItemId, setEditingShopItemId] = useState<string | null>(null);
   const [shopNameEn, setShopNameEn] = useState('');
@@ -1057,11 +1069,62 @@ export const AdminPage: React.FC = () => {
       return (
         m.fullName.toLowerCase().includes(q) ||
         m.referenceNumber.toLowerCase().includes(q) ||
-        m.phone.includes(q)
+        m.phone.includes(q) ||
+        (m.tx_ref || '').toLowerCase().includes(q)
       );
     }
     return true;
   });
+
+  const membershipPaymentByTx = new Map(membershipPayments.map((p) => [p.tx_ref, p]));
+  const unsyncedPaidMemberships = membershipPayments.filter(
+    (p) =>
+      p.paymentStatus === 'PAID' &&
+      !memberships.some(
+        (m) =>
+          (m.tx_ref && m.tx_ref === p.tx_ref) ||
+          (p.referenceNumber && m.referenceNumber === p.referenceNumber)
+      )
+  );
+
+  const handleSyncPaidMemberships = async () => {
+    if (unsyncedPaidMemberships.length === 0 || isSyncingMemberships) return;
+    setIsSyncingMemberships(true);
+    try {
+      let syncedCount = 0;
+      for (const payment of unsyncedPaidMemberships) {
+        await syncD1MembershipToFirestore(payment);
+        syncedCount++;
+      }
+      showAdminFeedback(
+        `Synced ${syncedCount} paid Chapa membership ${syncedCount === 1 ? 'record' : 'records'} to Firestore.`,
+        'success'
+      );
+    } catch (err: any) {
+      showAdminFeedback(
+        err?.message || 'Failed to sync paid Chapa memberships to Firestore.',
+        'error'
+      );
+    } finally {
+      setIsSyncingMemberships(false);
+    }
+  };
+
+  const handleMarkOrderDelivered = async (orderId: string) => {
+    if (!orderId || updatingOrderId) return;
+    setUpdatingOrderId(orderId);
+    try {
+      await updateShopOrderStatus(orderId, 'DELIVERED');
+      showAdminFeedback('Shop order marked as DELIVERED.', 'success');
+    } catch (err: any) {
+      showAdminFeedback(
+        err?.message || 'Failed to update shop order status.',
+        'error'
+      );
+    } finally {
+      setUpdatingOrderId(null);
+    }
+  };
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
@@ -1326,18 +1389,54 @@ export const AdminPage: React.FC = () => {
                 Official Membership Applications
               </h3>
               <p className="text-xs text-neutral-400 mt-1">
-                Verify supporter registrations, change statuses, and export database records.
+                Verify Chapa payment status, review club membership approvals, and export database records.
               </p>
             </div>
 
-            <button
-              onClick={handleExportCSV}
-              className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold uppercase tracking-wider font-sports flex items-center gap-2 self-start sm:self-auto transition-colors"
-            >
-              <Download className="w-4 h-4" />
-              <span>{t.exportCsv}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+              <button
+                type="button"
+                onClick={() => void refreshAdminPaymentRecords()}
+                disabled={isPaymentRecordsLoading}
+                className="px-3.5 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-bold uppercase tracking-wider font-sports flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isPaymentRecordsLoading ? 'animate-spin' : ''}`} />
+                <span>Refresh Payments</span>
+              </button>
+              <button
+                onClick={handleExportCSV}
+                className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold uppercase tracking-wider font-sports flex items-center gap-2 transition-colors cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                <span>{t.exportCsv}</span>
+              </button>
+            </div>
           </div>
+
+          {unsyncedPaidMemberships.length > 0 && (
+            <div className="p-4 rounded-xl bg-amber-950/50 border border-amber-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 text-xs text-amber-200">
+                <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <span>
+                  Found <strong>{unsyncedPaidMemberships.length}</strong> server-verified Chapa membership{' '}
+                  {unsyncedPaidMemberships.length === 1 ? 'payment' : 'payments'} not yet mirrored in the Firestore member directory.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleSyncPaidMemberships()}
+                disabled={isSyncingMemberships}
+                className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold uppercase tracking-wider font-sports flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {isSyncingMemberships ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Database className="w-3.5 h-3.5" />
+                )}
+                <span>Sync Paid Memberships to Registry</span>
+              </button>
+            </div>
+          )}
 
           {/* Filters & Search */}
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
@@ -1347,7 +1446,7 @@ export const AdminPage: React.FC = () => {
                 type="text"
                 value={memberSearch}
                 onChange={(e) => setMemberSearch(e.target.value)}
-                placeholder="Search by name, ref, phone..."
+                placeholder="Search by name, ref, tx_ref, phone..."
                 className="w-full pl-9 pr-3 py-2 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-red-500"
               />
             </div>
@@ -1379,68 +1478,93 @@ export const AdminPage: React.FC = () => {
                   <th className="py-3 px-3">Phone</th>
                   <th className="py-3 px-3">Region</th>
                   <th className="py-3 px-3">Tier</th>
-                  <th className="py-3 px-3">Payment</th>
-                  <th className="py-3 px-3">Status</th>
+                  <th className="py-3 px-3">Chapa Payment</th>
+                  <th className="py-3 px-3">Approval</th>
                   <th className="py-3 px-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-800/60">
-                {filteredMemberships.map((m) => (
-                  <tr key={m.id} className="hover:bg-neutral-800/40">
-                    <td className="py-3 px-3 font-mono font-bold text-amber-400">
-                      {m.referenceNumber}
-                    </td>
-                    <td className="py-3 px-3 font-semibold text-white">{m.fullName}</td>
-                    <td className="py-3 px-3 text-neutral-300 font-mono">{m.phone}</td>
-                    <td className="py-3 px-3 text-neutral-400">{m.cityOrRegion}</td>
-                    <td className="py-3 px-3">
-                      <span className="px-2 py-0.5 rounded text-xxs font-bold uppercase bg-neutral-950 text-neutral-200 border border-neutral-800">
-                        {m.membershipType}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3 font-mono text-emerald-400 font-bold">
-                      {m.amountPaid ? `${m.amountPaid} ETB` : m.membershipType === 'PREMIUM' ? '1000 ETB' : m.membershipType === 'STANDARD' ? '500 ETB' : '200 ETB'}
-                    </td>
-                    <td className="py-3 px-3">
-                      <span
-                        className={`px-2 py-0.5 rounded text-xxs font-bold uppercase ${
-                          m.status === 'APPROVED'
-                            ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
-                            : m.status === 'PENDING'
-                            ? 'bg-amber-950 text-amber-400 border border-amber-800'
-                            : 'bg-red-950 text-red-400 border border-red-800'
-                        }`}
-                      >
-                        {m.status}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3 text-right space-x-1.5">
-                      {m.status !== 'APPROVED' && (
-                        <button
-                          onClick={() => updateMembershipStatus(m.id, 'APPROVED')}
-                          className="px-2 py-1 rounded bg-emerald-950 hover:bg-emerald-900 text-emerald-400 border border-emerald-800 text-xxs font-bold uppercase"
+                {filteredMemberships.map((m) => {
+                  const chapaTx = m.tx_ref ? membershipPaymentByTx.get(m.tx_ref) : undefined;
+                  const resolvedPayStatus = chapaTx?.paymentStatus || m.paymentStatus;
+                  const displayAmount =
+                    chapaTx?.amount ??
+                    m.amountPaid ??
+                    (m.membershipType === 'PREMIUM' ? 1000 : m.membershipType === 'STANDARD' ? 500 : 200);
+
+                  return (
+                    <tr key={m.id} className="hover:bg-neutral-800/40">
+                      <td className="py-3 px-3 font-mono font-bold text-amber-400">
+                        <div>{m.referenceNumber}</div>
+                        {m.tx_ref && (
+                          <div className="text-[10px] text-neutral-500 font-normal">{m.tx_ref}</div>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 font-semibold text-white">{m.fullName}</td>
+                      <td className="py-3 px-3 text-neutral-300 font-mono">{m.phone}</td>
+                      <td className="py-3 px-3 text-neutral-400">{m.cityOrRegion}</td>
+                      <td className="py-3 px-3">
+                        <span className="px-2 py-0.5 rounded text-xxs font-bold uppercase bg-neutral-950 text-neutral-200 border border-neutral-800">
+                          {m.membershipType}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 font-mono">
+                        <div className="text-emerald-400 font-bold">{displayAmount} ETB</div>
+                        <span
+                          className={`inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
+                            resolvedPayStatus === 'PAID'
+                              ? 'bg-emerald-950 text-emerald-400 border border-emerald-800/80'
+                              : resolvedPayStatus === 'FAILED' || resolvedPayStatus === 'CANCELLED'
+                              ? 'bg-red-950 text-red-400 border border-red-800/80'
+                              : resolvedPayStatus === 'PENDING'
+                              ? 'bg-amber-950 text-amber-400 border border-amber-800/80'
+                              : 'bg-neutral-950 text-neutral-400 border border-neutral-800'
+                          }`}
                         >
-                          Approve
-                        </button>
-                      )}
-                      {m.status !== 'REJECTED' && (
-                        <button
-                          onClick={() => updateMembershipStatus(m.id, 'REJECTED')}
-                          className="px-2 py-1 rounded bg-red-950 hover:bg-red-900 text-red-400 border border-red-800 text-xxs font-bold uppercase"
+                          {resolvedPayStatus ? `CHAPA ${resolvedPayStatus}` : 'Manual / Legacy'}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3">
+                        <span
+                          className={`px-2 py-0.5 rounded text-xxs font-bold uppercase ${
+                            m.status === 'APPROVED'
+                              ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
+                              : m.status === 'PENDING'
+                              ? 'bg-amber-950 text-amber-400 border border-amber-800'
+                              : 'bg-red-950 text-red-400 border border-red-800'
+                          }`}
                         >
-                          Reject
+                          {m.status}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 text-right space-x-1.5">
+                        {m.status !== 'APPROVED' && (
+                          <button
+                            onClick={() => updateMembershipStatus(m.id, 'APPROVED')}
+                            className="px-2 py-1 rounded bg-emerald-950 hover:bg-emerald-900 text-emerald-400 border border-emerald-800 text-xxs font-bold uppercase cursor-pointer"
+                          >
+                            Approve
+                          </button>
+                        )}
+                        {m.status !== 'REJECTED' && (
+                          <button
+                            onClick={() => updateMembershipStatus(m.id, 'REJECTED')}
+                            className="px-2 py-1 rounded bg-red-950 hover:bg-red-900 text-red-400 border border-red-800 text-xxs font-bold uppercase cursor-pointer"
+                          >
+                            Reject
+                          </button>
+                        )}
+                        <button
+                          onClick={() => deleteMembership(m.id)}
+                          className="p-1 rounded text-neutral-500 hover:text-red-400 transition-colors cursor-pointer"
+                          title="Delete application"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
                         </button>
-                      )}
-                      <button
-                        onClick={() => deleteMembership(m.id)}
-                        className="p-1 rounded text-neutral-500 hover:text-red-400 transition-colors"
-                        title="Delete application"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -1630,12 +1754,27 @@ export const AdminPage: React.FC = () => {
           {/* SUBTAB 2: CUSTOMER JERSEY ORDERS */}
           {shopSubTab === 'orders' && (
             <div className="space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-xs text-neutral-400">
+                  Orders are synced persistently from Cloudflare D1 <code className="text-neutral-300">payment_transactions</code>.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void refreshAdminPaymentRecords()}
+                  disabled={isPaymentRecordsLoading}
+                  className="px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xxs font-bold uppercase tracking-wider font-sports flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isPaymentRecordsLoading ? 'animate-spin' : ''}`} />
+                  <span>Refresh Orders</span>
+                </button>
+              </div>
+
               {shopOrders.length === 0 ? (
                 <div className="text-center py-12 bg-neutral-950 rounded-2xl border border-neutral-800 p-6 space-y-2">
                   <ShoppingBag className="w-10 h-10 text-neutral-600 mx-auto" />
                   <h4 className="font-sports font-bold text-lg text-white uppercase">No Customer Orders Yet</h4>
                   <p className="text-xs text-neutral-400 max-w-sm mx-auto">
-                    When supporters purchase jerseys through the shop and complete Chapa payment, their delivery orders appear here in real-time.
+                    When supporters purchase jerseys through the shop via Chapa, their persistent orders appear here across devices.
                   </p>
                 </div>
               ) : (
@@ -1646,7 +1785,7 @@ export const AdminPage: React.FC = () => {
                         <th className="py-3 px-3">Order Ref</th>
                         <th className="py-3 px-3">Customer</th>
                         <th className="py-3 px-3">Phone</th>
-                        <th className="py-3 px-3">Product & Size</th>
+                        <th className="py-3 px-3">Product, Size & Qty</th>
                         <th className="py-3 px-3">Delivery Address</th>
                         <th className="py-3 px-3">Amount</th>
                         <th className="py-3 px-3">Status</th>
@@ -1657,7 +1796,10 @@ export const AdminPage: React.FC = () => {
                       {shopOrders.map((ord) => (
                         <tr key={ord.id} className="hover:bg-neutral-800/30">
                           <td className="py-3 px-3 font-mono font-bold text-amber-400">
-                            {ord.orderNumber}
+                            <div>{ord.orderNumber}</div>
+                            {ord.tx_ref && (
+                              <div className="text-[10px] text-neutral-500 font-normal">{ord.tx_ref}</div>
+                            )}
                           </td>
                           <td className="py-3 px-3 font-semibold text-white">
                             {ord.fullName}
@@ -1669,6 +1811,9 @@ export const AdminPage: React.FC = () => {
                             <span className="font-medium text-white">{ord.itemName}</span>
                             <span className="ml-1.5 px-1.5 py-0.5 rounded bg-neutral-950 border border-neutral-800 text-amber-400 font-sports font-bold uppercase text-xxs">
                               Size {ord.size}
+                            </span>
+                            <span className="ml-1 px-1.5 py-0.5 rounded bg-neutral-950 border border-neutral-800 text-neutral-300 font-mono font-bold uppercase text-xxs">
+                              Qty {ord.quantity || 1}
                             </span>
                           </td>
                           <td className="py-3 px-3 text-neutral-300 max-w-xs truncate">
@@ -1684,6 +1829,8 @@ export const AdminPage: React.FC = () => {
                                   ? 'bg-blue-950 text-blue-400 border border-blue-800'
                                   : ord.status === 'PAID'
                                   ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
+                                  : ord.status === 'FAILED' || ord.status === 'CANCELLED'
+                                  ? 'bg-red-950 text-red-400 border border-red-800'
                                   : 'bg-amber-950 text-amber-400 border border-amber-800'
                               }`}
                             >
@@ -1691,15 +1838,21 @@ export const AdminPage: React.FC = () => {
                             </span>
                           </td>
                           <td className="py-3 px-3 text-right">
-                            {ord.status !== 'DELIVERED' ? (
+                            {ord.status === 'PAID' ? (
                               <button
-                                onClick={() => updateShopOrderStatus(ord.id, 'DELIVERED')}
-                                className="px-2.5 py-1 rounded bg-blue-900/60 hover:bg-blue-800 text-blue-200 text-xxs font-bold uppercase tracking-wider font-sports transition-colors"
+                                type="button"
+                                disabled={updatingOrderId === ord.id}
+                                onClick={() => void handleMarkOrderDelivered(ord.id)}
+                                className="px-2.5 py-1 rounded bg-blue-900/60 hover:bg-blue-800 text-blue-200 text-xxs font-bold uppercase tracking-wider font-sports transition-colors cursor-pointer disabled:opacity-50"
                               >
-                                Mark Delivered
+                                {updatingOrderId === ord.id ? 'Saving...' : 'Mark Delivered'}
                               </button>
+                            ) : ord.status === 'DELIVERED' ? (
+                              <span className="text-xxs text-neutral-400 font-semibold">Complete</span>
                             ) : (
-                              <span className="text-xxs text-neutral-500 font-semibold">Complete</span>
+                              <span className="text-xxs text-neutral-500 font-semibold">
+                                {ord.status === 'PENDING' ? 'Awaiting Payment' : 'Not Paid'}
+                              </span>
                             )}
                           </td>
                         </tr>
@@ -1714,12 +1867,27 @@ export const AdminPage: React.FC = () => {
           {/* SUBTAB 3: SUPPORTER DONATIONS */}
           {shopSubTab === 'donations' && (
             <div className="space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-xs text-neutral-400">
+                  Donations are synced persistently from Cloudflare D1 <code className="text-neutral-300">payment_transactions</code>.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void refreshAdminPaymentRecords()}
+                  disabled={isPaymentRecordsLoading}
+                  className="px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xxs font-bold uppercase tracking-wider font-sports flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isPaymentRecordsLoading ? 'animate-spin' : ''}`} />
+                  <span>Refresh Ledger</span>
+                </button>
+              </div>
+
               {donations.length === 0 ? (
                 <div className="text-center py-12 bg-neutral-950 rounded-2xl border border-neutral-800 p-6 space-y-2">
                   <Heart className="w-10 h-10 text-neutral-600 mx-auto fill-neutral-800" />
                   <h4 className="font-sports font-bold text-lg text-white uppercase">No Donations Logged Yet</h4>
                   <p className="text-xs text-neutral-400 max-w-sm mx-auto">
-                    When fans make contributions via the homepage Donate button, verified transactions will appear in this ledger.
+                    When fans make contributions via the homepage Donate button, persistent Chapa transactions appear in this ledger.
                   </p>
                 </div>
               ) : (
@@ -1740,7 +1908,10 @@ export const AdminPage: React.FC = () => {
                       {donations.map((don) => (
                         <tr key={don.id} className="hover:bg-neutral-800/30">
                           <td className="py-3 px-3 font-mono font-bold text-amber-400">
-                            {don.donationNumber}
+                            <div>{don.donationNumber}</div>
+                            {don.tx_ref && (
+                              <div className="text-[10px] text-neutral-500 font-normal">{don.tx_ref}</div>
+                            )}
                           </td>
                           <td className="py-3 px-3 font-semibold text-white">
                             {don.fullName}
@@ -1755,7 +1926,15 @@ export const AdminPage: React.FC = () => {
                             {don.purpose}
                           </td>
                           <td className="py-3 px-3">
-                            <span className="px-2 py-0.5 rounded text-xxs font-bold uppercase tracking-wider bg-emerald-950 text-emerald-400 border border-emerald-800">
+                            <span
+                              className={`px-2 py-0.5 rounded text-xxs font-bold uppercase tracking-wider ${
+                                don.status === 'COMPLETED'
+                                  ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
+                                  : don.status === 'FAILED' || don.status === 'CANCELLED'
+                                  ? 'bg-red-950 text-red-400 border border-red-800'
+                                  : 'bg-amber-950 text-amber-400 border border-amber-800'
+                              }`}
+                            >
                               {don.status}
                             </span>
                           </td>

@@ -5,8 +5,16 @@ import { createServer as createViteServer } from 'vite';
 
 async function generateStaticClubData() {
   const vite = await createViteServer({
+    configFile: false,
+    base: './',
     server: { middlewareMode: true },
     appType: 'custom',
+    optimizeDeps: { noDiscovery: true },
+    resolve: {
+      alias: {
+        '@': path.resolve('src'),
+      },
+    },
     logLevel: 'silent',
   });
 

@@ -213,6 +213,7 @@ export interface ShopOrder {
   orderNumber: string;
   itemId: string;
   itemName: string;
+  quantity?: number;
   size: string;
   amount: number;
   fullName: string;
@@ -222,7 +223,7 @@ export interface ShopOrder {
   city: string;
   subcityOrRegion: string;
   createdAt: string;
-  status: 'PENDING' | 'PAID' | 'DELIVERED';
+  status: 'PENDING' | 'PAID' | 'DELIVERED' | 'FAILED' | 'CANCELLED';
   tx_ref: string;
   paymentMethod?: string;
   verifiedAt?: string;
@@ -238,7 +239,25 @@ export interface DonationRecord {
   purpose: string;
   tx_ref: string;
   createdAt: string;
-  status: 'PENDING' | 'COMPLETED';
+  status: 'PENDING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
+  verifiedAt?: string;
+}
+
+export interface MembershipPaymentRecord {
+  id: string;
+  tx_ref: string;
+  referenceNumber: string | null;
+  paymentStatus: 'PENDING' | 'PAID' | 'FAILED' | 'CANCELLED';
+  tier: MembershipTier | string;
+  amount: number;
+  fullName: string;
+  phone: string;
+  email?: string;
+  cityOrRegion: string;
+  dateOfBirth: string;
+  gender?: string;
+  preferredLanguage: Language | string;
+  createdAt: string;
   verifiedAt?: string;
 }
 

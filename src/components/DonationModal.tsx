@@ -9,6 +9,13 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { getSafeCheckoutRedirectUrl } from '../utils/url';
+import {
+  clearPendingPaymentSession,
+  completeSandboxBackendPayment,
+  initializeBackendPayment,
+  markVerifiedTxProcessed,
+  storePendingPaymentSession,
+} from '../utils/paymentSession';
 
 export const DonationModal: React.FC = () => {
   const { t, language, isDonationModalOpen, closeDonationModal, recordDonation } = useClub();
@@ -35,7 +42,7 @@ export const DonationModal: React.FC = () => {
     date: string;
   } | null>(null);
 
-  // Sandbox fallback modal state
+  // Sandbox fallback modal state for local dev without CHAPA_SECRET_KEY
   const [sandboxTx, setSandboxTx] = useState<{
     txRef: string;
     amount: number;
@@ -76,35 +83,36 @@ export const DonationModal: React.FC = () => {
     setIsSubmitting(true);
 
     try {
-      const txRef = `halaba-donate-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
-
-      const res = await fetch('/api/initialize-payment', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          amount: currentAmount,
-          type: 'DONATION',
-          fullName: fullName.trim(),
-          phone: phone.trim(),
-          email: email.trim() || undefined,
-          cityOrRegion: 'Halaba',
-          donationDetails: {
-            purpose,
-            supporterName: fullName.trim(),
-          },
-          title: `Halaba City FC Donation - ${purpose}`,
-          description: `Supporter donation to Halaba City FC (${currentAmount} ETB)`,
-          tx_ref: txRef,
-        }),
+      const data = await initializeBackendPayment({
+        amount: currentAmount,
+        type: 'DONATION',
+        fullName: fullName.trim(),
+        phone: phone.trim(),
+        email: email.trim() || undefined,
+        cityOrRegion: 'Halaba',
+        donationDetails: {
+          purpose,
+          supporterName: fullName.trim(),
+        },
+        title: `Halaba City FC Donation - ${purpose}`,
+        description: `Supporter donation to Halaba City FC (${currentAmount} ETB)`,
       });
 
-      const data = await res.json();
+      const resolvedTxRef = data.tx_ref;
+      const resolvedAmount = Number(data.expectedAmount || currentAmount) || currentAmount;
 
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || (language === 'am' ? 'በቻፓ በኩል ልገሳ ማስጀመር አልተቻለም' : 'Failed to initialize donation with Chapa'));
-      }
+      storePendingPaymentSession({
+        tx_ref: resolvedTxRef,
+        verify_token: data.verify_token,
+        paymentType: 'DONATION',
+        amount: resolvedAmount,
+        fullName: fullName.trim(),
+        phone: phone.trim(),
+        email: email.trim() || undefined,
+        purpose,
+      });
 
-      // If live Chapa URL provided, validate domain and redirect to Chapa checkout
+      // If Chapa hosted checkout URL provided, validate domain and redirect to Chapa checkout
       if (data.checkout_url && !data.isSandbox && !data.checkout_url.includes('chapa_modal')) {
         const safeRedirectUrl = getSafeCheckoutRedirectUrl(data.checkout_url);
         if (!safeRedirectUrl) {
@@ -126,16 +134,21 @@ export const DonationModal: React.FC = () => {
         );
       }
 
-      // If in sandbox mode, show instant simulator with server-issued token
+      // If in local dev sandbox mode without CHAPA_SECRET_KEY, show instant simulator with server-issued token
       setSandboxTx({
-        txRef: data.tx_ref || txRef,
-        amount: currentAmount,
+        txRef: resolvedTxRef,
+        amount: resolvedAmount,
         verifyToken: typeof data.verify_token === 'string' ? data.verify_token : undefined,
       });
       setIsSubmitting(false);
     } catch (err: any) {
       console.error('Error initiating donation:', err);
-      setErrorMsg(err.message || (language === 'am' ? 'ከክፍያ መግቢያ ጋር መገናኘት አልተቻለም' : 'Error communicating with payment gateway.'));
+      setErrorMsg(
+        err?.message ||
+          (language === 'am'
+            ? 'ከክፍያ መግቢያ ጋር መገናኘት አልተቻለም'
+            : 'Error communicating with payment gateway.')
+      );
       setIsSubmitting(false);
     }
   };
@@ -146,18 +159,12 @@ export const DonationModal: React.FC = () => {
     setErrorMsg(null);
 
     try {
-      const res = await fetch('/api/complete-sandbox-payment', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          tx_ref: sandboxTx.txRef,
-          method: 'Telebirr',
-          verify_token: sandboxTx.verifyToken,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok || !data.verified || !data.donation) {
+      const data = await completeSandboxBackendPayment(
+        sandboxTx.txRef,
+        sandboxTx.verifyToken,
+        'Telebirr'
+      );
+      if (!data.verified || !data.donation) {
         throw new Error(
           data.error ||
             (language === 'am'
@@ -167,7 +174,7 @@ export const DonationModal: React.FC = () => {
       }
 
       recordDonation({
-        id: `don-${Date.now()}`,
+        id: `don-${sandboxTx.txRef}`,
         donationNumber: data.donation.donationNumber,
         fullName: data.donation.fullName,
         email: data.donation.email,
@@ -179,6 +186,9 @@ export const DonationModal: React.FC = () => {
         status: 'COMPLETED',
         verifiedAt: data.donation.verifiedAt,
       });
+
+      markVerifiedTxProcessed(sandboxTx.txRef);
+      clearPendingPaymentSession(sandboxTx.txRef);
 
       setVerifiedDonation({
         donationNumber: data.donation.donationNumber,

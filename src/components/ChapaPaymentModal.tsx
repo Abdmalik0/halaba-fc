@@ -21,11 +21,17 @@ import {
   isChapaTestKey,
   hasConfiguredLiveChapaKey,
 } from '../utils/chapa';
+import {
+  completeSandboxBackendPayment,
+  verifyBackendPayment,
+} from '../utils/paymentSession';
 
 interface ChapaPaymentModalProps {
   isOpen: boolean;
   onClose: () => void;
   txRef: string;
+  verifyToken?: string;
+  isSandbox?: boolean;
   amount: number;
   tier: string;
   fullName: string;
@@ -44,6 +50,8 @@ export const ChapaPaymentModal: React.FC<ChapaPaymentModalProps> = ({
   isOpen,
   onClose,
   txRef,
+  verifyToken,
+  isSandbox,
   amount,
   tier,
   fullName,
@@ -76,7 +84,7 @@ export const ChapaPaymentModal: React.FC<ChapaPaymentModalProps> = ({
   if (!isOpen) return null;
 
   const liveKeyLocked = hasConfiguredLiveChapaKey();
-  const isSandboxMode = isChapaTestKey(publicKey);
+  const isSandboxMode = Boolean(isSandbox) || (!liveKeyLocked && isChapaTestKey(publicKey));
 
   const handleSaveCustomKey = () => {
     if (liveKeyLocked) return;
@@ -96,7 +104,7 @@ export const ChapaPaymentModal: React.FC<ChapaPaymentModalProps> = ({
   };
 
   /**
-   * Launch Chapa Inline.js client-side checkout
+   * Launch Chapa Inline.js client-side checkout (with strict backend verification on return)
    */
   const handleLaunchChapaInline = () => {
     setPaymentError(null);
@@ -120,25 +128,43 @@ export const ChapaPaymentModal: React.FC<ChapaPaymentModalProps> = ({
           tx_ref: txRef,
           title: `Halaba FC ${tier} Membership`,
           description: `Halaba City FC Official Supporter Registration (${amount} ETB)`,
-          onSuccess: (response: any) => {
-            console.log('[Chapa Inline Success]:', response);
-            setIsSuccess(true);
-            setIsProcessing(false);
-            const randNum = Math.floor(1000 + Math.random() * 9000);
-            const referenceNumber = `HCFC-2026-M${randNum}`;
+          onSuccess: async () => {
+            try {
+              const verified = isSandbox
+                ? await completeSandboxBackendPayment(txRef, verifyToken, selectedMethod)
+                : await verifyBackendPayment(txRef, verifyToken);
 
-            setTimeout(() => {
-              onPaymentVerified({
-                referenceNumber,
-                amount,
-                tier,
-                tx_ref: txRef,
-                verifiedAt: new Date().toISOString(),
-              });
-            }, 1000);
+              if (!verified.verified || !verified.referenceNumber) {
+                throw new Error(
+                  verified.message ||
+                    (language === 'am'
+                      ? 'ክፍያው በሰርቨር አልተረጋገጠም።'
+                      : 'Payment could not be verified with the server.')
+                );
+              }
+
+              setIsSuccess(true);
+              setIsProcessing(false);
+              setTimeout(() => {
+                onPaymentVerified({
+                  referenceNumber: verified.referenceNumber!,
+                  amount: Number(verified.amount || amount) || amount,
+                  tier: verified.tier || tier,
+                  tx_ref: txRef,
+                  verifiedAt: verified.verifiedAt || new Date().toISOString(),
+                });
+              }, 600);
+            } catch (err: any) {
+              setIsProcessing(false);
+              setPaymentError(
+                err?.message ||
+                  (language === 'am'
+                    ? 'ክፍያውን ከሰርቨር ጋር ማረጋገጥ አልተቻለም።'
+                    : 'Server payment verification failed.')
+              );
+            }
           },
           onClose: () => {
-            console.log('[Chapa Inline Closed/Cancelled]');
             setIsProcessing(false);
             setPaymentError(
               language === 'am'
@@ -146,13 +172,10 @@ export const ChapaPaymentModal: React.FC<ChapaPaymentModalProps> = ({
                 : 'Payment window was closed. Registration is not complete until payment is verified.'
             );
           },
-          callback: (response: any) => {
-            console.log('[Chapa Callback]:', response);
-          },
         });
         return;
       } catch (err: any) {
-        console.warn('ChapaCheckout invocation error, falling back to instant client simulation:', err);
+        console.warn('ChapaCheckout invocation error:', err);
       }
     }
 
@@ -169,29 +192,44 @@ export const ChapaPaymentModal: React.FC<ChapaPaymentModalProps> = ({
   };
 
   /**
-   * Client-side test sandbox payment completion (available ONLY when using a Chapa test key)
+   * Local dev sandbox payment verification (strictly hits /api/complete-sandbox-payment; rejected if CHAPA_SECRET_KEY is configured)
    */
-  const handleSimulateClientPay = () => {
+  const handleSimulateClientPay = async () => {
     if (!isSandboxMode) return;
     setIsProcessing(true);
     setPaymentError(null);
 
-    setTimeout(() => {
+    try {
+      const verified = await completeSandboxBackendPayment(txRef, verifyToken, selectedMethod);
+      if (!verified.verified || !verified.referenceNumber) {
+        throw new Error(
+          verified.error ||
+            (language === 'am'
+              ? 'ክፍያውን ማረጋገጥ አልተቻለም።'
+              : 'Sandbox payment could not be verified on server.')
+        );
+      }
+
       setIsSuccess(true);
       setIsProcessing(false);
-      const randNum = Math.floor(1000 + Math.random() * 9000);
-      const referenceNumber = `HCFC-2026-M${randNum}`;
-
       setTimeout(() => {
         onPaymentVerified({
-          referenceNumber,
-          amount,
-          tier,
+          referenceNumber: verified.referenceNumber!,
+          amount: Number(verified.amount || amount) || amount,
+          tier: verified.tier || tier,
           tx_ref: txRef,
-          verifiedAt: new Date().toISOString(),
+          verifiedAt: verified.verifiedAt || new Date().toISOString(),
         });
-      }, 1000);
-    }, 700);
+      }, 500);
+    } catch (err: any) {
+      setIsProcessing(false);
+      setPaymentError(
+        err?.message ||
+          (language === 'am'
+            ? 'ክፍያውን ማረጋገጥ አልተቻለም።'
+            : 'Unable to complete sandbox payment verification.')
+      );
+    }
   };
 
   const localizedTier = tier === 'PREMIUM'

@@ -473,8 +473,16 @@ async function run() {
   }) as typeof fetch;
 
   const viteServer = await createViteServer({
+    configFile: false,
+    base: './',
     server: { middlewareMode: true },
     appType: 'custom',
+    optimizeDeps: { noDiscovery: true },
+    resolve: {
+      alias: {
+        '@': path.resolve('src'),
+      },
+    },
     logLevel: 'silent',
   });
 

@@ -5,9 +5,18 @@ import { useClub } from '../context/ClubContext';
 import { MembershipTier, Language } from '../types';
 import { HalabaCrest } from '../components/HalabaCrest';
 import { ChapaPaymentModal } from '../components/ChapaPaymentModal';
-import { getChapaPublicKey, isChapaTestKey } from '../utils/chapa';
 import { ACCEPT_RASTER_IMAGES, validateAndProcessImageFile } from '../utils/fileUpload';
-import { getSafeImageUrl } from '../utils/url';
+import { getSafeCheckoutRedirectUrl, getSafeImageUrl } from '../utils/url';
+import {
+  clearPendingPaymentSession,
+  hasProcessedVerifiedTx,
+  initializeBackendPayment,
+  markVerifiedTxProcessed,
+  readPendingPaymentSession,
+  storePendingPaymentSession,
+  verifyBackendPayment,
+  VerifyPaymentResponse,
+} from '../utils/paymentSession';
 import {
   UserPlus,
   CheckCircle2,
@@ -53,9 +62,17 @@ export const MembershipPage: React.FC = () => {
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [currentPaymentSession, setCurrentPaymentSession] = useState<{
     tx_ref: string;
+    verify_token?: string;
+    isSandbox?: boolean;
     amount: number;
     tier: string;
   } | null>(null);
+  const [paymentReturnNotice, setPaymentReturnNotice] = useState<{
+    status: 'VERIFYING' | 'FAILED' | 'CANCELLED' | 'PENDING' | 'ERROR';
+    txRef: string;
+    message: string;
+  } | null>(null);
+  const [isCheckingPendingTx, setIsCheckingPendingTx] = useState(false);
 
   // Photo upload with extension, MIME, and binary header validation
   const [photoUploadError, setPhotoUploadError] = useState<string | null>(null);
@@ -94,85 +111,206 @@ export const MembershipPage: React.FC = () => {
     tx_ref?: string;
   } | null>(null);
 
-  // Auto-verify if returning from Chapa redirect URL with tx_ref
+  const finalizeVerifiedMembershipFromResponse = (
+    data: VerifyPaymentResponse,
+    txRefParam: string
+  ) => {
+    const pendingSession = readPendingPaymentSession(txRefParam);
+    const resolvedRef =
+      data.member?.referenceNumber ||
+      data.referenceNumber ||
+      `HCFC-2026-M${txRefParam.slice(-6).toUpperCase()}`;
+    const resolvedFullName =
+      data.member?.fullName ||
+      pendingSession?.fullName ||
+      'HALABA City FC Member';
+    const resolvedTier = (
+      data.member?.membershipType ||
+      pendingSession?.membershipType ||
+      (data.tier as MembershipTier) ||
+      'STANDARD'
+    ) as MembershipTier;
+    const resolvedCity =
+      data.member?.cityOrRegion ||
+      pendingSession?.cityOrRegion ||
+      'Halaba';
+    const resolvedAmount =
+      data.member?.amountPaid ??
+      data.expectedAmount ??
+      pendingSession?.amount ??
+      (resolvedTier === 'PREMIUM' ? 1000 : resolvedTier === 'STANDARD' ? 500 : 200);
+    const resolvedLang = (
+      data.member?.preferredLanguage ||
+      pendingSession?.preferredLanguage ||
+      language
+    ) as Language;
+    const resolvedPhoto =
+      data.member?.photoUrl || pendingSession?.photoUrl;
+
+    if (!hasProcessedVerifiedTx(txRefParam)) {
+      recordVerifiedMembership({
+        referenceNumber: resolvedRef,
+        fullName: resolvedFullName,
+        dateOfBirth: data.member?.dateOfBirth || pendingSession?.dateOfBirth || '',
+        gender: data.member?.gender || pendingSession?.gender,
+        phone: data.member?.phone || pendingSession?.phone || '',
+        email: data.member?.email || pendingSession?.email,
+        cityOrRegion: resolvedCity,
+        membershipType: resolvedTier,
+        preferredLanguage: resolvedLang,
+        amountPaid: resolvedAmount,
+        tx_ref: txRefParam,
+      });
+      markVerifiedTxProcessed(txRefParam);
+    }
+
+    setRegistrationResult({
+      referenceNumber: resolvedRef,
+      registeredAt: data.verifiedAt
+        ? new Date(data.verifiedAt).toLocaleDateString()
+        : new Date().toLocaleDateString(),
+      fullName: resolvedFullName,
+      membershipType: resolvedTier,
+      cityOrRegion: resolvedCity,
+      photoUrl: resolvedPhoto,
+      amountPaid: resolvedAmount,
+      tx_ref: txRefParam,
+    });
+
+    clearPendingPaymentSession(txRefParam);
+    setPaymentReturnNotice(null);
+    setIsPaymentModalOpen(false);
+    setCurrentPaymentSession(null);
+  };
+
+  const handleRecheckPendingMembership = async (txRef: string) => {
+    if (!txRef || isCheckingPendingTx) return;
+    setIsCheckingPendingTx(true);
+    try {
+      const pendingSession = readPendingPaymentSession(txRef);
+      const data = await verifyBackendPayment(txRef, pendingSession?.verify_token);
+      if (data.verified && data.status === 'PAID') {
+        finalizeVerifiedMembershipFromResponse(data, txRef);
+      } else if (data.status === 'FAILED' || data.status === 'CANCELLED') {
+        clearPendingPaymentSession(txRef);
+        setPaymentReturnNotice({
+          status: data.status,
+          txRef,
+          message:
+            language === 'am'
+              ? 'ክፍያው አልተሳካም ወይም ተሰርዟል። አባልነት አልተመዘገበም። እባክዎ እንደገና ይሞክሩ።'
+              : `Payment was ${data.status.toLowerCase()}. No membership card was issued.`,
+        });
+      } else {
+        setPaymentReturnNotice({
+          status: 'PENDING',
+          txRef,
+          message:
+            language === 'am'
+              ? 'ክፍያው አሁንም በማረጋገጥ ላይ ነው። ክፍያውን ካጠናቀቁ በኋላ "ሁኔታውን እንደገና ይፈትሹ" የሚለውን ይጫኑ።'
+              : 'Your payment is still pending confirmation from Chapa. Please check again shortly.',
+        });
+      }
+    } catch (err: any) {
+      setPaymentReturnNotice({
+        status: 'ERROR',
+        txRef,
+        message:
+          err?.message ||
+          (language === 'am'
+            ? 'የክፍያ ሁኔታን ማረጋገጥ አልተቻለም።'
+            : 'Unable to verify payment status right now.'),
+      });
+    } finally {
+      setIsCheckingPendingTx(false);
+    }
+  };
+
+  // Auto-verify with backend whenever returning from Chapa checkout URL
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const txRefParam = params.get('tx_ref');
-    const paymentCompleted = params.get('payment_completed') || params.get('status') === 'success';
+    const txRefParam = params.get('tx_ref') || params.get('trx_ref');
+    if (!txRefParam || registrationResult) return;
 
-    if (!txRefParam || !paymentCompleted || registrationResult) return;
+    const paymentTypeParam = (params.get('payment_type') || '').toUpperCase();
+    if (paymentTypeParam && paymentTypeParam !== 'MEMBERSHIP') return;
 
-    const pendingDataStr = localStorage.getItem(`pending_tx_${txRefParam}`);
-    if (!pendingDataStr) return;
+    const pendingSession = readPendingPaymentSession(txRefParam);
+    if (pendingSession && pendingSession.paymentType !== 'MEMBERSHIP') return;
 
-    const completeFromPending = (pendingData: any, referenceNumber: string) => {
-      recordVerifiedMembership({
-        referenceNumber,
-        fullName: pendingData.fullName,
-        dateOfBirth: pendingData.dateOfBirth || '',
-        gender: pendingData.gender,
-        phone: pendingData.phone,
-        email: pendingData.email,
-        cityOrRegion: pendingData.cityOrRegion,
-        membershipType: pendingData.membershipType as MembershipTier,
-        preferredLanguage: pendingData.preferredLanguage as Language,
-        amountPaid: pendingData.amount,
-        tx_ref: txRefParam,
-      });
+    // Only auto-process if URL indicates a membership return or matches a stored membership session
+    const hasReturnMarker =
+      Boolean(params.get('payment_completed')) ||
+      Boolean(params.get('status')) ||
+      paymentTypeParam === 'MEMBERSHIP' ||
+      pendingSession?.paymentType === 'MEMBERSHIP';
+    if (!hasReturnMarker) return;
 
-      setRegistrationResult({
-        referenceNumber,
-        registeredAt: new Date().toLocaleDateString(),
-        fullName: pendingData.fullName,
-        membershipType: pendingData.membershipType as MembershipTier,
-        cityOrRegion: pendingData.cityOrRegion,
-        photoUrl: pendingData.photoUrl,
-        amountPaid: pendingData.amount,
-        tx_ref: txRefParam,
-      });
+    let cancelled = false;
+    setPaymentReturnNotice({
+      status: 'VERIFYING',
+      txRef: txRefParam,
+      message:
+        language === 'am'
+          ? 'የቻፓ ክፍያዎ በሰርቨር በኩል እየተረጋገጠ ነው...'
+          : 'Verifying your Chapa membership payment with server...',
+    });
 
-      localStorage.removeItem(`pending_tx_${txRefParam}`);
-      window.history.replaceState({}, document.title, window.location.pathname);
-    };
+    verifyBackendPayment(txRefParam, pendingSession?.verify_token)
+      .then((data) => {
+        if (cancelled) return;
 
-    try {
-      const pendingData = JSON.parse(pendingDataStr);
-      const isSandboxKey = isChapaTestKey(getChapaPublicKey());
+        if (data.paymentType && data.paymentType !== 'MEMBERSHIP') {
+          setPaymentReturnNotice(null);
+          return;
+        }
 
-      if (isSandboxKey) {
-        const randNum = Math.floor(1000 + Math.random() * 9000);
-        completeFromPending(pendingData, `HCFC-2026-M${randNum}`);
-        return;
-      }
+        if (data.verified && data.status === 'PAID') {
+          finalizeVerifiedMembershipFromResponse(data, txRefParam);
+        } else if (data.status === 'FAILED' || data.status === 'CANCELLED') {
+          clearPendingPaymentSession(txRefParam);
+          setPaymentReturnNotice({
+            status: data.status,
+            txRef: txRefParam,
+            message:
+              language === 'am'
+                ? 'ክፍያው አልተሳካም ወይም ተሰርዟል። አባልነት አልተመዘገበም። እባክዎ እንደገና ይሞክሩ።'
+                : `Your Chapa payment was ${data.status.toLowerCase()}. No membership card was issued.`,
+          });
+        } else {
+          setPaymentReturnNotice({
+            status: 'PENDING',
+            txRef: txRefParam,
+            message:
+              language === 'am'
+                ? 'የቻፓ ክፍያዎ ገና በመጠባበቅ ላይ ነው። ክፍያው ሲጠናቀቅ እንደገና ይፈትሹ።'
+                : 'Your Chapa payment is currently pending verification. You can re-check your status below.',
+          });
+        }
 
-      let cancelled = false;
-      fetch('/api/verify-payment', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tx_ref: txRefParam }),
+        window.history.replaceState(
+          {},
+          document.title,
+          window.location.pathname + window.location.hash
+        );
       })
-        .then((res) => res.json())
-        .then((data) => {
-          if (cancelled) return;
-          if (data?.verified) {
-            const refNum =
-              typeof data.referenceNumber === 'string' && data.referenceNumber
-                ? data.referenceNumber
-                : `HCFC-2026-M${Math.floor(1000 + Math.random() * 9000)}`;
-            completeFromPending(pendingData, refNum);
-          }
-        })
-        .catch((err) => {
-          console.warn('Failed to verify Chapa return transaction:', err);
+      .catch((err: any) => {
+        if (cancelled) return;
+        setPaymentReturnNotice({
+          status: 'ERROR',
+          txRef: txRefParam,
+          message:
+            err?.message ||
+            (language === 'am'
+              ? 'የክፍያ ማረጋገጫ ስህተት ተፈጥሯል።'
+              : 'Could not verify Chapa payment status automatically.'),
         });
+      });
 
-      return () => {
-        cancelled = true;
-      };
-    } catch (e) {
-      console.warn('Failed to parse pending transaction:', e);
-    }
-  }, [registrationResult, recordVerifiedMembership]);
+    return () => {
+      cancelled = true;
+    };
+  }, [registrationResult, recordVerifiedMembership, language]);
 
   // Scannable QR code verification state (when scanned with camera or checked via URL)
   const [scannedVerification, setScannedVerification] = useState<{
@@ -237,43 +375,87 @@ export const MembershipPage: React.FC = () => {
   /**
    * Handle form submission:
    * 1. Validates inputs
-   * 2. Sets up Chapa Inline.js payment with dynamic amount (200, 500, or 1000 ETB) and user details
-   * 3. Opens Chapa Inline payment modal
-   * CRITICAL: Registration is NOT successful until payment is completed and verified!
+   * 2. Initializes Chapa transaction securely on the backend (server calculates tier price and tx_ref)
+   * 3. Redirects to Chapa checkout_url (or opens local sandbox modal when dev server runs without CHAPA_SECRET_KEY)
+   * CRITICAL: Digital Membership Card is NOT issued until payment is server-verified!
    */
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!validate()) return;
+    if (!validate() || isSubmitting) return;
 
     setErrors({});
-    const txRef = `halaba-fan-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    setPaymentReturnNotice(null);
+    setIsSubmitting(true);
 
-    // Save pending transaction to localStorage for static hosting callback resiliency
-    localStorage.setItem(`pending_tx_${txRef}`, JSON.stringify({
-      fullName: fullName.trim(),
-      dateOfBirth,
-      gender: gender || undefined,
-      phone: phone.trim(),
-      email: email?.trim() || undefined,
-      cityOrRegion: cityOrRegion.trim(),
-      membershipType: selectedTier,
-      preferredLanguage: preferredLang,
-      photoUrl: photoUrl || undefined,
-      amount,
-    }));
+    try {
+      const data = await initializeBackendPayment({
+        type: 'MEMBERSHIP',
+        tier: selectedTier,
+        amount,
+        fullName: fullName.trim(),
+        phone: phone.trim(),
+        email: email.trim() || undefined,
+        cityOrRegion: cityOrRegion.trim(),
+        dateOfBirth,
+        gender: gender || undefined,
+        preferredLanguage: preferredLang,
+        title: 'Halaba City FC Membership',
+        description: `Supporter Membership (${selectedTier})`,
+      });
 
-    // DO NOT set registrationResult yet!
-    // Registration is ONLY granted after Chapa payment verification.
-    setCurrentPaymentSession({
-      tx_ref: txRef,
-      amount,
-      tier: selectedTier,
-    });
-    setIsPaymentModalOpen(true);
+      const resolvedTxRef = data.tx_ref;
+      const resolvedAmount = Number(data.expectedAmount || amount) || amount;
+
+      storePendingPaymentSession({
+        tx_ref: resolvedTxRef,
+        verify_token: data.verify_token,
+        paymentType: 'MEMBERSHIP',
+        amount: resolvedAmount,
+        fullName: fullName.trim(),
+        dateOfBirth,
+        gender: gender || undefined,
+        phone: phone.trim(),
+        email: email.trim() || undefined,
+        cityOrRegion: cityOrRegion.trim(),
+        membershipType: selectedTier,
+        preferredLanguage: preferredLang,
+        photoUrl: photoUrl || undefined,
+      });
+
+      const safeRedirectUrl = getSafeCheckoutRedirectUrl(data.checkout_url);
+      if (!data.isSandbox && safeRedirectUrl) {
+        window.location.href = safeRedirectUrl;
+        return;
+      }
+
+      if (data.isSandbox) {
+        setCurrentPaymentSession({
+          tx_ref: resolvedTxRef,
+          verify_token: data.verify_token,
+          isSandbox: true,
+          amount: resolvedAmount,
+          tier: selectedTier,
+        });
+        setIsPaymentModalOpen(true);
+        return;
+      }
+
+      throw new Error('Invalid Chapa checkout URL returned by server.');
+    } catch (err: any) {
+      setErrors({
+        form:
+          err?.message ||
+          (language === 'am'
+            ? 'የቻፓ ክፍያን ማስጀመር አልተቻለም። እባክዎ እንደገና ይሞክሩ።'
+            : 'Unable to start Chapa payment session. Please try again.'),
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   /**
-   * Callback fired ONLY when payment verification succeeds on Chapa.
+   * Callback fired ONLY when payment verification succeeds on the backend.
    * Now and only now do we grant membership and display the digital membership card.
    */
   const handlePaymentVerified = (verifiedData: {
@@ -283,24 +465,31 @@ export const MembershipPage: React.FC = () => {
     tx_ref: string;
     verifiedAt?: string;
   }) => {
-    // Officially register member into club state & local storage
-    recordVerifiedMembership({
-      referenceNumber: verifiedData.referenceNumber,
-      fullName: fullName.trim(),
-      dateOfBirth,
-      gender: gender || undefined,
-      phone: phone.trim(),
-      email: email?.trim() || undefined,
-      cityOrRegion: cityOrRegion.trim(),
-      membershipType: selectedTier,
-      preferredLanguage: preferredLang,
-      amountPaid: verifiedData.amount,
-      tx_ref: verifiedData.tx_ref,
-    });
+    if (!hasProcessedVerifiedTx(verifiedData.tx_ref)) {
+      recordVerifiedMembership({
+        referenceNumber: verifiedData.referenceNumber,
+        fullName: fullName.trim(),
+        dateOfBirth,
+        gender: gender || undefined,
+        phone: phone.trim(),
+        email: email?.trim() || undefined,
+        cityOrRegion: cityOrRegion.trim(),
+        membershipType: selectedTier,
+        preferredLanguage: preferredLang,
+        amountPaid: verifiedData.amount,
+        tx_ref: verifiedData.tx_ref,
+      });
+      markVerifiedTxProcessed(verifiedData.tx_ref);
+    }
+
+    clearPendingPaymentSession(verifiedData.tx_ref);
+    setPaymentReturnNotice(null);
 
     setRegistrationResult({
       referenceNumber: verifiedData.referenceNumber,
-      registeredAt: new Date().toLocaleDateString(),
+      registeredAt: verifiedData.verifiedAt
+        ? new Date(verifiedData.verifiedAt).toLocaleDateString()
+        : new Date().toLocaleDateString(),
       fullName: fullName.trim(),
       membershipType: selectedTier,
       cityOrRegion: cityOrRegion.trim(),
@@ -492,6 +681,57 @@ export const MembershipPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Chapa Payment Verification / Failed / Cancelled / Pending Notice */}
+      {paymentReturnNotice && !registrationResult && (
+        <div
+          className={`no-print rounded-2xl p-5 border shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+            paymentReturnNotice.status === 'VERIFYING'
+              ? 'bg-neutral-900 border-amber-500/50 text-amber-200'
+              : paymentReturnNotice.status === 'PENDING'
+              ? 'bg-amber-950/60 border-amber-600/60 text-amber-200'
+              : 'bg-red-950/70 border-red-600/60 text-red-200'
+          }`}
+        >
+          <div className="flex items-start gap-3">
+            {paymentReturnNotice.status === 'VERIFYING' ? (
+              <Loader2 className="w-5 h-5 animate-spin text-amber-400 shrink-0 mt-0.5" />
+            ) : (
+              <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-current" />
+            )}
+            <div className="space-y-1 text-xs sm:text-sm">
+              <p className="font-bold">{paymentReturnNotice.message}</p>
+              <p className="text-xxs font-mono opacity-80">TX Ref: {paymentReturnNotice.txRef}</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {(paymentReturnNotice.status === 'PENDING' || paymentReturnNotice.status === 'ERROR') && (
+              <button
+                type="button"
+                disabled={isCheckingPendingTx}
+                onClick={() => void handleRecheckPendingMembership(paymentReturnNotice.txRef)}
+                className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold uppercase tracking-wider font-sports flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {isCheckingPendingTx ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                )}
+                <span>{language === 'am' ? 'እንደገና ይፈትሹ' : 'Re-check Payment'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setPaymentReturnNotice(null)}
+              className="p-2 rounded-lg bg-neutral-900/60 hover:bg-neutral-800 text-neutral-300 transition-colors cursor-pointer"
+              aria-label="Dismiss payment notice"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* SUCCESS SCREEN WITH DIGITAL MEMBERSHIP CARD (ONLY SHOWN AFTER PAYMENT IS VERIFIED) */}
       {registrationResult ? (
@@ -1199,7 +1439,7 @@ export const MembershipPage: React.FC = () => {
         </div>
       )}
 
-      {/* CHAPA PAYMENT MODAL (USING INLINE.JS & PUBLIC KEY) */}
+      {/* CHAPA PAYMENT MODAL (SANDBOX FALLBACK WHEN LOCAL DEV HAS NO SECRET KEY) */}
       {currentPaymentSession && (
         <ChapaPaymentModal
           isOpen={isPaymentModalOpen}
@@ -1207,6 +1447,8 @@ export const MembershipPage: React.FC = () => {
             setIsPaymentModalOpen(false);
           }}
           txRef={currentPaymentSession.tx_ref}
+          verifyToken={currentPaymentSession.verify_token}
+          isSandbox={currentPaymentSession.isSandbox}
           amount={currentPaymentSession.amount}
           tier={currentPaymentSession.tier}
           fullName={fullName}

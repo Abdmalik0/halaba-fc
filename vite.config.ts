@@ -1,6 +1,5 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import legacy from '@vitejs/plugin-legacy';
 import { VitePWA } from 'vite-plugin-pwa';
 import { fileURLToPath, URL } from 'node:url';
 import { defineConfig } from 'vite';
@@ -11,11 +10,6 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
-      legacy({
-        targets: ['defaults', 'not IE 11', 'Android >= 4.4', 'iOS >= 9', 'Chrome >= 49'],
-        additionalLegacyPolyfills: ['regenerator-runtime/runtime'],
-        modernPolyfills: false,
-      }),
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: ['favicon.ico', 'favicon.png', 'favicon-96x96.png', 'apple-touch-icon.png', 'icon.svg', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
@@ -194,6 +188,7 @@ export default defineConfig(() => {
     ],
     optimizeDeps: {
       noDiscovery: true,
+      holdUntilCrawlEnd: false,
       needsInterop: [
         'react',
         'react-dom',
@@ -225,18 +220,20 @@ export default defineConfig(() => {
     server: {
       port: 3000,
       host: '0.0.0.0',
-      hmr: process.env.DISABLE_HMR !== 'true',
-      watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      hmr: false,
+      ws: false,
+      watch: {
+        ignored: [
+          '**/public/ota/**',
+          '**/public/update-check.json',
+          '**/dist/**',
+          '**/.git/**',
+          '**/android/**',
+        ],
+      },
     },
     build: {
       target: 'es2020',
-      minify: 'terser',
-      terserOptions: {
-        compress: {
-          passes: 2,
-        },
-        safari10: true,
-      },
       chunkSizeWarningLimit: 1000,
       rollupOptions: {
         output: {

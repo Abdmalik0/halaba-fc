@@ -12,6 +12,13 @@ import {
   Sparkles
 } from 'lucide-react';
 import { getSafeCheckoutRedirectUrl } from '../utils/url';
+import {
+  clearPendingPaymentSession,
+  completeSandboxBackendPayment,
+  initializeBackendPayment,
+  markVerifiedTxProcessed,
+  storePendingPaymentSession,
+} from '../utils/paymentSession';
 
 export const JerseyCheckoutModal: React.FC = () => {
   const { t, language, isCheckoutModalOpen, checkoutItem, closeCheckoutModal, recordShopOrder } = useClub();
@@ -38,7 +45,7 @@ export const JerseyCheckoutModal: React.FC = () => {
     address: string;
   } | null>(null);
 
-  // Sandbox simulation state for test environments
+  // Sandbox simulation state for local dev environments without CHAPA_SECRET_KEY
   const [sandboxTx, setSandboxTx] = useState<{
     txRef: string;
     amount: number;
@@ -79,39 +86,47 @@ export const JerseyCheckoutModal: React.FC = () => {
     setIsSubmitting(true);
 
     try {
-      const txRef = `halaba-shop-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
-
-      const res = await fetch('/api/initialize-payment', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          amount: totalAmount,
-          type: 'SHOP_ORDER',
-          fullName: fullName.trim(),
-          phone: phone.trim(),
-          email: email.trim() || undefined,
-          cityOrRegion: city.trim(),
-          shopOrderDetails: {
-            itemId: checkoutItem.id,
-            itemName,
-            size: selectedSize,
-            streetAddress: streetAddress.trim(),
-            city: city.trim(),
-            subcityOrRegion: subcityOrRegion.trim() || city.trim(),
-          },
-          title: `Halaba FC Shop: ${itemName}`,
-          description: `Order for ${itemName} (Size: ${selectedSize}, Qty: ${quantity}) - ${totalAmount} ETB`,
-          tx_ref: txRef,
-        }),
+      const data = await initializeBackendPayment({
+        amount: totalAmount,
+        type: 'SHOP_ORDER',
+        fullName: fullName.trim(),
+        phone: phone.trim(),
+        email: email.trim() || undefined,
+        cityOrRegion: city.trim(),
+        shopOrderDetails: {
+          itemId: checkoutItem.id,
+          itemName,
+          quantity,
+          size: selectedSize,
+          streetAddress: streetAddress.trim(),
+          city: city.trim(),
+          subcityOrRegion: subcityOrRegion.trim() || city.trim(),
+        },
+        title: `Halaba FC Shop: ${itemName}`,
+        description: `Order for ${itemName} (Size: ${selectedSize}, Qty: ${quantity}) - ${totalAmount} ETB`,
       });
 
-      const data = await res.json();
+      const resolvedTxRef = data.tx_ref;
+      const resolvedAmount = Number(data.expectedAmount || totalAmount) || totalAmount;
 
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || (language === 'am' ? 'በቻፓ በኩል ክፍያ መጀመር አልተቻለም' : 'Failed to initialize payment with Chapa.'));
-      }
+      storePendingPaymentSession({
+        tx_ref: resolvedTxRef,
+        verify_token: data.verify_token,
+        paymentType: 'SHOP_ORDER',
+        amount: resolvedAmount,
+        fullName: fullName.trim(),
+        phone: phone.trim(),
+        email: email.trim() || undefined,
+        itemId: checkoutItem.id,
+        itemName,
+        size: selectedSize,
+        quantity,
+        streetAddress: streetAddress.trim(),
+        city: city.trim(),
+        subcityOrRegion: subcityOrRegion.trim() || city.trim(),
+      });
 
-      // If live Chapa URL provided, validate domain and redirect to Chapa checkout
+      // If Chapa hosted checkout URL is returned, validate domain and redirect to Chapa
       if (data.checkout_url && !data.isSandbox && !data.checkout_url.includes('chapa_modal')) {
         const safeRedirectUrl = getSafeCheckoutRedirectUrl(data.checkout_url);
         if (!safeRedirectUrl) {
@@ -133,16 +148,21 @@ export const JerseyCheckoutModal: React.FC = () => {
         );
       }
 
-      // In sandbox mode, show simulator with server-issued verification token
+      // In local dev sandbox mode without CHAPA_SECRET_KEY, show simulator with server-issued verification token
       setSandboxTx({
-        txRef: data.tx_ref || txRef,
-        amount: totalAmount,
+        txRef: resolvedTxRef,
+        amount: resolvedAmount,
         verifyToken: typeof data.verify_token === 'string' ? data.verify_token : undefined,
       });
       setIsSubmitting(false);
     } catch (err: any) {
       console.error('Error initiating jersey checkout:', err);
-      setErrorMsg(err.message || (language === 'am' ? 'ከክፍያ መግቢያ ጋር መገናኘት አልተቻለም' : 'Error communicating with Chapa payment gateway.'));
+      setErrorMsg(
+        err?.message ||
+          (language === 'am'
+            ? 'ከክፍያ መግቢያ ጋር መገናኘት አልተቻለም'
+            : 'Error communicating with Chapa payment gateway.')
+      );
       setIsSubmitting(false);
     }
   };
@@ -153,18 +173,12 @@ export const JerseyCheckoutModal: React.FC = () => {
     setErrorMsg(null);
 
     try {
-      const res = await fetch('/api/complete-sandbox-payment', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          tx_ref: sandboxTx.txRef,
-          method: 'Telebirr',
-          verify_token: sandboxTx.verifyToken,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok || !data.verified || !data.order) {
+      const data = await completeSandboxBackendPayment(
+        sandboxTx.txRef,
+        sandboxTx.verifyToken,
+        'Telebirr'
+      );
+      if (!data.verified || !data.order) {
         throw new Error(
           data.error ||
             (language === 'am'
@@ -175,14 +189,15 @@ export const JerseyCheckoutModal: React.FC = () => {
 
       const fullAddr = `${streetAddress.trim()}, ${subcityOrRegion ? subcityOrRegion.trim() + ', ' : ''}${city.trim()}`;
       recordShopOrder({
-        id: `ord-${Date.now()}`,
+        id: `ord-${sandboxTx.txRef}`,
         orderNumber: data.order.orderNumber,
         itemId: checkoutItem.id,
-        itemName,
-        size: selectedSize,
+        itemName: data.order.itemName || itemName,
+        quantity: data.order.quantity || quantity,
+        size: data.order.size || selectedSize,
         amount: data.order.amount,
         fullName: data.order.fullName,
-        email: data.order.email,
+        email: data.order.email || '',
         phone: data.order.phone,
         streetAddress: streetAddress.trim(),
         city: city.trim(),
@@ -190,12 +205,16 @@ export const JerseyCheckoutModal: React.FC = () => {
         createdAt: new Date().toISOString(),
         status: 'PAID',
         tx_ref: sandboxTx.txRef,
+        verifiedAt: data.order.verifiedAt,
       });
+
+      markVerifiedTxProcessed(sandboxTx.txRef);
+      clearPendingPaymentSession(sandboxTx.txRef);
 
       setVerifiedOrder({
         orderNumber: data.order.orderNumber,
-        itemName,
-        size: selectedSize,
+        itemName: data.order.itemName || itemName,
+        size: data.order.size || selectedSize,
         amount: data.order.amount,
         fullName: data.order.fullName,
         address: fullAddr,

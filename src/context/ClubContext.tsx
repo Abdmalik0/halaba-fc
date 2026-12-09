@@ -7,6 +7,12 @@ import {
   isFirestoreLimitError,
 } from '../utils/api';
 import {
+  loadFirebaseModule,
+  loadFirestoreModule,
+  loadAuthModule,
+  safeHandleFirestoreError,
+} from '../utils/firebaseLoader';
+import {
   Language,
   ClubInfo,
   Match,
@@ -20,6 +26,7 @@ import {
   ShopItem,
   ShopOrder,
   DonationRecord,
+  MembershipPaymentRecord,
   Sponsor,
 } from '../types';
 import {
@@ -163,6 +170,10 @@ interface ClubContextType {
   }) => Promise<MembershipApplication>;
   updateMembershipStatus: (id: string, status: 'APPROVED' | 'PENDING' | 'REJECTED') => Promise<void>;
   deleteMembership: (id: string) => Promise<void>;
+  membershipPayments: MembershipPaymentRecord[];
+  isPaymentRecordsLoading: boolean;
+  refreshAdminPaymentRecords: () => Promise<void>;
+  syncD1MembershipToFirestore: (payment: MembershipPaymentRecord) => Promise<void>;
 
   // Shop & Merchandise
   shopItems: ShopItem[];
@@ -174,7 +185,7 @@ interface ClubContextType {
   productsSyncError: string | null;
   shopOrders: ShopOrder[];
   recordShopOrder: (order: ShopOrder) => void;
-  updateShopOrderStatus: (id: string, status: 'PENDING' | 'PAID' | 'DELIVERED') => void;
+  updateShopOrderStatus: (id: string, status: 'PENDING' | 'PAID' | 'DELIVERED') => Promise<void>;
 
   // Checkout Modal
   isCheckoutModalOpen: boolean;
@@ -738,8 +749,8 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
     (async () => {
       try {
         const [{ auth }, { onAuthStateChanged }] = await Promise.all([
-          import('../firebase'),
-          import('firebase/auth'),
+          loadFirebaseModule(),
+          loadAuthModule(),
         ]);
         if (cancelled) return;
         const unsubscribe = onAuthStateChanged(auth, async (user) => {
@@ -796,8 +807,8 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     try {
       const [{ auth }, { signInWithEmailAndPassword }] = await Promise.all([
-        import('../firebase'),
-        import('firebase/auth'),
+        loadFirebaseModule(),
+        loadAuthModule(),
       ]);
       const userCredential = await signInWithEmailAndPassword(auth, cleanEmail, pass);
       const user = userCredential.user;
@@ -849,8 +860,8 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const logoutAdmin = async () => {
     try {
       const [{ auth }, { signOut }] = await Promise.all([
-        import('../firebase'),
-        import('firebase/auth'),
+        loadFirebaseModule(),
+        loadAuthModule(),
       ]);
       await signOut(auth);
     } catch (error) {
@@ -859,6 +870,7 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setAdminUser(null);
       setIsAdminLoggedIn(false);
       setAdminUsername(null);
+      setMembershipPayments([]);
       localStorage.removeItem(STORAGE_KEYS.ADMIN_AUTH);
     }
   };
@@ -2067,7 +2079,7 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const [
           { db, handleFirestoreError, OperationType },
           { collection, onSnapshot, setDoc, doc, serverTimestamp },
-        ] = await Promise.all([import('../firebase'), import('firebase/firestore')]);
+        ] = await Promise.all([loadFirebaseModule(), loadFirestoreModule()]);
         if (!isActive) return;
 
     if (!isAdminLoggedIn) {
@@ -2187,8 +2199,8 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     try {
       const [{ db }, { setDoc, doc, serverTimestamp }] = await Promise.all([
-        import('../firebase'),
-        import('firebase/firestore'),
+        loadFirebaseModule(),
+        loadFirestoreModule(),
       ]);
       await setDoc(doc(db, 'memberships', id), {
         ...newApplication,
@@ -2196,9 +2208,8 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
         updatedAt: serverTimestamp(),
       });
     } catch (error) {
-      console.error('Firestore submit membership error:', error);
-      const { handleFirestoreError, OperationType } = await import('../firebase');
-      handleFirestoreError(error, OperationType.CREATE, `memberships/${id}`);
+      console.warn('Firestore submit membership notice (saved locally):', error);
+      await safeHandleFirestoreError(error, 'create', `memberships/${id}`);
     }
 
     return { success: true, referenceNumber };
@@ -2217,9 +2228,18 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
     amountPaid: number | string;
     tx_ref: string;
   }): Promise<MembershipApplication> => {
-    const id = `mem-${Date.now()}`;
+    const cleanTxRef = (data.tx_ref || '').trim();
+    const sanitizedRef = cleanTxRef ? cleanTxRef.replace(/[^a-zA-Z0-9_-]/g, '_') : '';
+    const id = sanitizedRef ? `mem-${sanitizedRef}` : `mem-${Date.now()}`;
+    const existingRecord = memberships.find(
+      (m) =>
+        m.id === id ||
+        (cleanTxRef && m.tx_ref === cleanTxRef) ||
+        m.referenceNumber === data.referenceNumber
+    );
+
     const newApplication: MembershipApplication = {
-      id,
+      id: existingRecord?.id || id,
       referenceNumber: data.referenceNumber,
       fullName: data.fullName.trim(),
       dateOfBirth: data.dateOfBirth,
@@ -2229,32 +2249,47 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
       cityOrRegion: data.cityOrRegion.trim(),
       membershipType: data.membershipType,
       preferredLanguage: data.preferredLanguage,
-      registeredAt: new Date().toISOString(),
-      status: isAdminLoggedIn ? 'APPROVED' : 'PENDING',
+      registeredAt: existingRecord?.registeredAt || new Date().toISOString(),
+      status: existingRecord?.status || (isAdminLoggedIn ? 'APPROVED' : 'PENDING'),
       amountPaid: data.amountPaid,
-      tx_ref: data.tx_ref,
+      tx_ref: cleanTxRef,
       paymentStatus: isAdminLoggedIn ? 'PAID' : 'PENDING',
-      paymentDate: new Date().toISOString(),
+      paymentDate: existingRecord?.paymentDate || new Date().toISOString(),
     };
 
-    const updated = [newApplication, ...memberships.filter((m) => m.referenceNumber !== data.referenceNumber && m.tx_ref !== data.tx_ref)];
+    const updated = [
+      newApplication,
+      ...memberships.filter(
+        (m) =>
+          m.id !== newApplication.id &&
+          m.referenceNumber !== data.referenceNumber &&
+          (!cleanTxRef || m.tx_ref !== cleanTxRef)
+      ),
+    ];
     setMemberships(updated);
-    localStorage.setItem(STORAGE_KEYS.MEMBERSHIPS, JSON.stringify(updated));
+    safeWriteStorage(STORAGE_KEYS.MEMBERSHIPS, updated);
 
-    try {
-      const [{ db }, { setDoc, doc, serverTimestamp }] = await Promise.all([
-        import('../firebase'),
-        import('firebase/firestore'),
-      ]);
-      await setDoc(doc(db, 'memberships', id), {
-        ...newApplication,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    } catch (error) {
-      console.error('Firestore record verified membership error:', error);
-      const { handleFirestoreError, OperationType } = await import('../firebase');
-      handleFirestoreError(error, OperationType.CREATE, `memberships/${id}`);
+    const recordedKey = cleanTxRef ? `halaba_recorded_mem_${cleanTxRef}` : '';
+    const alreadyRecordedFirestore = recordedKey ? localStorage.getItem(recordedKey) === '1' : false;
+
+    if (!existingRecord && !alreadyRecordedFirestore) {
+      try {
+        const [{ db }, { setDoc, doc, serverTimestamp }] = await Promise.all([
+          loadFirebaseModule(),
+          loadFirestoreModule(),
+        ]);
+        await setDoc(doc(db, 'memberships', newApplication.id), {
+          ...newApplication,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        if (recordedKey) {
+          safeWriteStorage(recordedKey, '1');
+        }
+      } catch (error) {
+        console.warn('Firestore record verified membership notice (saved locally):', error);
+        await safeHandleFirestoreError(error, 'create', `memberships/${newApplication.id}`);
+      }
     }
 
     return newApplication;
@@ -2270,17 +2305,16 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.setItem(STORAGE_KEYS.MEMBERSHIPS, JSON.stringify(updated));
     try {
       const [{ db }, { setDoc, doc, serverTimestamp }] = await Promise.all([
-        import('../firebase'),
-        import('firebase/firestore'),
+        loadFirebaseModule(),
+        loadFirestoreModule(),
       ]);
       await setDoc(doc(db, 'memberships', id), {
         status,
         updatedAt: serverTimestamp(),
       }, { merge: true });
     } catch (error) {
-      console.error('Firestore update membership status error:', error);
-      const { handleFirestoreError, OperationType } = await import('../firebase');
-      handleFirestoreError(error, OperationType.UPDATE, `memberships/${id}`);
+      console.warn('Firestore update membership status notice (saved locally):', error);
+      await safeHandleFirestoreError(error, 'update', `memberships/${id}`);
     }
   };
 
@@ -2294,14 +2328,13 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.setItem(STORAGE_KEYS.MEMBERSHIPS, JSON.stringify(updated));
     try {
       const [{ db }, { deleteDoc, doc }] = await Promise.all([
-        import('../firebase'),
-        import('firebase/firestore'),
+        loadFirebaseModule(),
+        loadFirestoreModule(),
       ]);
       await deleteDoc(doc(db, 'memberships', id));
     } catch (error) {
-      console.error('Firestore delete membership error:', error);
-      const { handleFirestoreError, OperationType } = await import('../firebase');
-      handleFirestoreError(error, OperationType.DELETE, `memberships/${id}`);
+      console.warn('Firestore delete membership notice (saved locally):', error);
+      await safeHandleFirestoreError(error, 'delete', `memberships/${id}`);
     }
   };
 
@@ -2462,7 +2495,7 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const [
           { db, handleFirestoreError, OperationType },
           { collection, onSnapshot, setDoc, doc },
-        ] = await Promise.all([import('../firebase'), import('firebase/firestore')]);
+        ] = await Promise.all([loadFirebaseModule(), loadFirestoreModule()]);
         if (!isActive) return;
 
         const productsRef = collection(db, 'products');
@@ -2602,8 +2635,8 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     try {
       const [{ db }, { addDoc, collection, serverTimestamp }] = await Promise.all([
-        import('../firebase'),
-        import('firebase/firestore'),
+        loadFirebaseModule(),
+        loadFirestoreModule(),
       ]);
       const docRef = await addDoc(collection(db, 'products'), {
         name: item.name,
@@ -2626,9 +2659,8 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
       localStorage.setItem('hcfc_firestore_products_seeded', 'true');
       return docRef.id;
     } catch (error) {
-      console.error('Firestore add product error, falling back locally:', error);
-      const { handleFirestoreError, OperationType } = await import('../firebase');
-      handleFirestoreError(error, OperationType.CREATE, 'products');
+      console.warn('Firestore add product notice, falling back locally:', error);
+      await safeHandleFirestoreError(error, 'create', 'products');
       const fallbackId = `shop-${Date.now()}`;
       const newItem: ShopItem = { ...item, id: fallbackId };
       const updated = [newItem, ...shopItems];
@@ -2671,8 +2703,8 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     try {
       const [{ db }, { setDoc, doc, serverTimestamp }] = await Promise.all([
-        import('../firebase'),
-        import('firebase/firestore'),
+        loadFirebaseModule(),
+        loadFirestoreModule(),
       ]);
       const productRef = doc(db, 'products', id);
       await setDoc(productRef, {
@@ -2684,9 +2716,8 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setShopItems(updated);
       localStorage.setItem(STORAGE_KEYS.SHOP_ITEMS, JSON.stringify(updated));
     } catch (error) {
-      console.error('Firestore update product error, falling back locally:', error);
-      const { handleFirestoreError, OperationType } = await import('../firebase');
-      handleFirestoreError(error, OperationType.UPDATE, `products/${id}`);
+      console.warn('Firestore update product notice, falling back locally:', error);
+      await safeHandleFirestoreError(error, 'update', `products/${id}`);
       const updated = shopItems.map((item) => (item.id === id ? { ...item, ...updates } : item));
       setShopItems(updated);
       localStorage.setItem(STORAGE_KEYS.SHOP_ITEMS, JSON.stringify(updated));
@@ -2722,8 +2753,8 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     try {
       const [{ db }, { deleteDoc, doc }] = await Promise.all([
-        import('../firebase'),
-        import('firebase/firestore'),
+        loadFirebaseModule(),
+        loadFirestoreModule(),
       ]);
       const productRef = doc(db, 'products', id);
       await deleteDoc(productRef);
@@ -2732,9 +2763,8 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setShopItems(updated);
       localStorage.setItem(STORAGE_KEYS.SHOP_ITEMS, JSON.stringify(updated));
     } catch (error) {
-      console.error('Firestore delete product error, falling back locally:', error);
-      const { handleFirestoreError, OperationType } = await import('../firebase');
-      handleFirestoreError(error, OperationType.DELETE, `products/${id}`);
+      console.warn('Firestore delete product notice, falling back locally:', error);
+      await safeHandleFirestoreError(error, 'delete', `products/${id}`);
       const updated = shopItems.filter((item) => item.id !== id);
       setShopItems(updated);
       localStorage.setItem(STORAGE_KEYS.SHOP_ITEMS, JSON.stringify(updated));
@@ -2770,8 +2800,8 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     try {
       const [{ db }, { setDoc, doc, serverTimestamp }] = await Promise.all([
-        import('../firebase'),
-        import('firebase/firestore'),
+        loadFirebaseModule(),
+        loadFirestoreModule(),
       ]);
       for (const item of initialShopItems) {
         await setDoc(doc(db, 'products', item.id), {
@@ -2788,29 +2818,58 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       localStorage.setItem('hcfc_firestore_products_seeded', 'true');
     } catch (error) {
-      console.error('Firestore reset products catalog error:', error);
+      console.warn('Firestore reset products catalog notice:', error);
+      await safeHandleFirestoreError(error, 'write', 'products');
     }
     setShopItems(initialShopItems);
     localStorage.setItem(STORAGE_KEYS.SHOP_ITEMS, JSON.stringify(initialShopItems));
   };
 
-  // Shop Orders State
+  // Shop Orders & Supporter Donations State (D1 authoritative for Admin, local session receipt cache for visitors)
   const [shopOrders, setShopOrders] = useState<ShopOrder[]>(() =>
     safeReadStorageJson<ShopOrder[]>(STORAGE_KEYS.SHOP_ORDERS, [])
   );
 
   const recordShopOrder = (order: ShopOrder) => {
-    const updated = [order, ...shopOrders.filter((o) => o.orderNumber !== order.orderNumber && o.tx_ref !== order.tx_ref)];
+    const updated = [
+      order,
+      ...shopOrders.filter(
+        (o) => o.orderNumber !== order.orderNumber && o.tx_ref !== order.tx_ref
+      ),
+    ];
     setShopOrders(updated);
     safeWriteStorage(STORAGE_KEYS.SHOP_ORDERS, updated);
   };
 
-  const updateShopOrderStatus = (id: string, status: 'PENDING' | 'PAID' | 'DELIVERED') => {
+  const updateShopOrderStatus = async (
+    id: string,
+    status: 'PENDING' | 'PAID' | 'DELIVERED'
+  ): Promise<void> => {
     if (!isAdminLoggedIn) {
       console.warn('Unauthorized updateShopOrderStatus attempted');
       throw new Error('Unauthorized: Administrator privileges required.');
     }
-    const updated = shopOrders.map((o) => (o.id === id || o.orderNumber === id ? { ...o, status } : o));
+
+    const res = await adminApiFetchJson<{ success: boolean; order?: ShopOrder }>(
+      `/api/shop-orders/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      }
+    );
+
+    if (!res.ok && !res.isHtmlFallback && !res.isOffline) {
+      throw new Error(res.error || 'Failed to update shop order status.');
+    }
+
+    const savedOrder = res.ok && res.data?.order ? res.data.order : null;
+    const updated = shopOrders.map((o) =>
+      o.id === id || o.orderNumber === id
+        ? savedOrder
+          ? { ...o, ...savedOrder }
+          : { ...o, status }
+        : o
+    );
     setShopOrders(updated);
     safeWriteStorage(STORAGE_KEYS.SHOP_ORDERS, updated);
   };
@@ -2835,9 +2894,108 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const recordDonation = (donation: DonationRecord) => {
-    const updated = [donation, ...donations.filter((d) => d.donationNumber !== donation.donationNumber && d.tx_ref !== donation.tx_ref)];
+    const updated = [
+      donation,
+      ...donations.filter(
+        (d) => d.donationNumber !== donation.donationNumber && d.tx_ref !== donation.tx_ref
+      ),
+    ];
     setDonations(updated);
     safeWriteStorage(STORAGE_KEYS.DONATIONS, updated);
+  };
+
+  const [membershipPayments, setMembershipPayments] = useState<MembershipPaymentRecord[]>([]);
+  const [isPaymentRecordsLoading, setIsPaymentRecordsLoading] = useState<boolean>(false);
+
+  const refreshAdminPaymentRecords = useCallback(async () => {
+    if (!isAdminLoggedInRef.current) return;
+    setIsPaymentRecordsLoading(true);
+    try {
+      const [ordersRes, donationsRes, memPaymentsRes] = await Promise.all([
+        adminApiFetchJson<{ success: boolean; orders?: ShopOrder[] }>('/api/shop-orders'),
+        adminApiFetchJson<{ success: boolean; donations?: DonationRecord[] }>('/api/donations'),
+        adminApiFetchJson<{ success: boolean; payments?: MembershipPaymentRecord[] }>(
+          '/api/membership-payments'
+        ),
+      ]);
+
+      if (!isProviderMountedRef.current || !isAdminLoggedInRef.current) return;
+
+      if (ordersRes.ok && Array.isArray(ordersRes.data?.orders)) {
+        setShopOrders(ordersRes.data.orders);
+        safeWriteStorage(STORAGE_KEYS.SHOP_ORDERS, ordersRes.data.orders);
+      }
+      if (donationsRes.ok && Array.isArray(donationsRes.data?.donations)) {
+        setDonations(donationsRes.data.donations);
+        safeWriteStorage(STORAGE_KEYS.DONATIONS, donationsRes.data.donations);
+      }
+      if (memPaymentsRes.ok && Array.isArray(memPaymentsRes.data?.payments)) {
+        setMembershipPayments(memPaymentsRes.data.payments);
+      }
+    } catch (err) {
+      console.warn('Admin D1 payment records fetch notice:', err);
+    } finally {
+      if (isProviderMountedRef.current) {
+        setIsPaymentRecordsLoading(false);
+      }
+    }
+  }, []);
+
+  const syncD1MembershipToFirestore = async (payment: MembershipPaymentRecord): Promise<void> => {
+    if (!isAdminLoggedIn) {
+      throw new Error('Unauthorized: Administrator privileges required.');
+    }
+    if (payment.paymentStatus !== 'PAID' || !payment.referenceNumber) {
+      throw new Error('Only verified PAID Chapa membership transactions can be synced.');
+    }
+
+    const sanitizedRef = payment.tx_ref.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const id = `mem-${sanitizedRef}`;
+    const existing = memberships.find(
+      (m) => m.id === id || m.tx_ref === payment.tx_ref || m.referenceNumber === payment.referenceNumber
+    );
+    const tierUpper = String(payment.tier || 'STANDARD').toUpperCase();
+    const resolvedTier: MembershipTier =
+      tierUpper === 'PREMIUM' || tierUpper === 'SUPPORTER' ? tierUpper : 'STANDARD';
+    const langLower = String(payment.preferredLanguage || 'en').toLowerCase();
+    const resolvedLang: Language = langLower === 'am' || langLower === 'om' ? langLower : 'en';
+
+    const record: MembershipApplication = {
+      id: existing?.id || id,
+      referenceNumber: payment.referenceNumber,
+      fullName: payment.fullName,
+      dateOfBirth: payment.dateOfBirth || '',
+      gender: payment.gender,
+      phone: payment.phone,
+      email: payment.email,
+      cityOrRegion: payment.cityOrRegion || 'Halaba Kulito',
+      membershipType: resolvedTier,
+      preferredLanguage: resolvedLang,
+      registeredAt: existing?.registeredAt || payment.verifiedAt || payment.createdAt || new Date().toISOString(),
+      status: existing?.status || 'PENDING',
+      amountPaid: payment.amount,
+      tx_ref: payment.tx_ref,
+      paymentStatus: 'PAID',
+      paymentDate: payment.verifiedAt || payment.createdAt,
+    };
+
+    const [{ db }, { setDoc, doc, serverTimestamp }] = await Promise.all([
+      loadFirebaseModule(),
+      loadFirestoreModule(),
+    ]);
+    await setDoc(
+      doc(db, 'memberships', record.id),
+      {
+        ...record,
+        updatedAt: serverTimestamp(),
+        ...(existing ? {} : { createdAt: serverTimestamp() }),
+      },
+      { merge: true }
+    );
+
+    const updated = [record, ...memberships.filter((m) => m.id !== record.id)];
+    setMemberships(updated);
+    safeWriteStorage(STORAGE_KEYS.MEMBERSHIPS, updated);
   };
 
   const [isDonationModalOpen, setIsDonationModalOpen] = useState(false);
@@ -3545,14 +3703,22 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
     void loadStaticClubBundle(false);
   }, [loadStaticClubBundle]);
 
-  // Admin session triggers direct D1 checks (including missing-player sync)
+  // Admin session triggers direct D1 checks (including missing-player sync & payment ledgers)
   useEffect(() => {
     if (!isAdminLoggedIn) return;
     void loadClubSettings();
     void loadSponsorsFromD1();
     void loadPlayersFromD1(false);
     void loadStaffFromD1(false);
-  }, [isAdminLoggedIn, loadClubSettings, loadSponsorsFromD1, loadPlayersFromD1, loadStaffFromD1]);
+    void refreshAdminPaymentRecords();
+  }, [
+    isAdminLoggedIn,
+    loadClubSettings,
+    loadSponsorsFromD1,
+    loadPlayersFromD1,
+    loadStaffFromD1,
+    refreshAdminPaymentRecords,
+  ]);
 
   const loaderRefs = useRef({
     loadStaticClubBundle,
@@ -3847,6 +4013,10 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
     recordVerifiedMembership,
     updateMembershipStatus,
     deleteMembership,
+    membershipPayments,
+    isPaymentRecordsLoading,
+    refreshAdminPaymentRecords,
+    syncD1MembershipToFirestore,
     shopItems,
     addShopItem,
     updateShopItem,
@@ -3922,6 +4092,9 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
     players,
     staff,
     memberships,
+    membershipPayments,
+    isPaymentRecordsLoading,
+    refreshAdminPaymentRecords,
     shopItems,
     isProductsLoading,
     productsSyncError,

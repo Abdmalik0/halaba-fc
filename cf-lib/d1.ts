@@ -27,6 +27,8 @@ export interface CloudflareEnv {
   FIREBASE_PROJECT_ID?: string;
   ADMIN_EMAILS?: string;
   ALLOWED_ORIGINS?: string;
+  CHAPA_SECRET_KEY?: string;
+  PUBLIC_BASE_URL?: string;
 }
 
 export interface PagesContext<TParams extends Record<string, string> = Record<string, string>> {
@@ -99,7 +101,7 @@ export function getAuthenticatedCorsHeaders(
   const headers: Record<string, string> = {
     'Content-Type': 'application/json; charset=utf-8',
     'Access-Control-Allow-Methods': methods,
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Verify-Token',
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
@@ -309,14 +311,20 @@ interface SchemaCacheEntry {
   checkedAt: number;
 }
 
-const schemaCache = new Map<string, SchemaCacheEntry>();
+let schemaCacheByDb = new WeakMap<D1Database, Map<string, SchemaCacheEntry>>();
 const SCHEMA_CACHE_TTL_MS = 3 * 60 * 1000;
 
-export function clearSchemaCache(cacheKey?: string): void {
+export function clearSchemaCache(cacheKey?: string, db?: D1Database): void {
+  if (!db) {
+    schemaCacheByDb = new WeakMap<D1Database, Map<string, SchemaCacheEntry>>();
+    return;
+  }
+  const map = schemaCacheByDb.get(db);
+  if (!map) return;
   if (cacheKey) {
-    schemaCache.delete(cacheKey);
+    map.delete(cacheKey);
   } else {
-    schemaCache.clear();
+    map.clear();
   }
 }
 
@@ -331,6 +339,11 @@ export async function detectTableSchema(
   candidateTables: readonly string[]
 ): Promise<{ tableName: string | null; columns: string[] }> {
   const now = Date.now();
+  let schemaCache = schemaCacheByDb.get(db);
+  if (!schemaCache) {
+    schemaCache = new Map<string, SchemaCacheEntry>();
+    schemaCacheByDb.set(db, schemaCache);
+  }
   const cached = schemaCache.get(cacheKey);
   if (cached && cached.tableName && now - cached.checkedAt < SCHEMA_CACHE_TTL_MS) {
     return { tableName: cached.tableName, columns: cached.columns };

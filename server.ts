@@ -21,15 +21,40 @@ import {
   loadEdgeClubSnapshot,
   resolveEdgeRoute,
 } from './cf-lib/seo';
+import {
+  ALLOWED_CURRENCY,
+  MAX_DONATION_ETB,
+  MAX_SHOP_QUANTITY,
+  MEMBERSHIP_TIER_PRICES,
+  MIN_DONATION_ETB,
+  MIN_SHOP_QUANTITY,
+  amountsMatch,
+  generateServerTxRef,
+  generateVerificationReference,
+  isValidChapaCheckoutUrl,
+  isValidChapaSecretKey,
+  normalizeEtbAmount,
+  normalizeMembershipTier,
+  normalizePaymentType,
+} from './cf-lib/payments';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const LOCAL_DEV_SHOP_CATALOG: Record<string, { name: string; price: number }> = {
+  'jersey-home-2026': { name: 'Official 2026/27 Home Jersey', price: 801 },
+  'jersey-away-2026': { name: 'Official 2026/27 Away Jersey', price: 801 },
+  'jersey-third-2026': { name: 'Official 2026/27 Third Kit (Onyx Edition)', price: 901 },
+  'scarf-berbere-pride': { name: 'Berberewochu Supporter Knit Scarf', price: 650 },
+  'jacket-anthem-pro': { name: 'Halaba Anthem Warm-Up Jacket', price: 2400 },
+};
+
 interface PendingTransaction {
+  id: string;
   tx_ref: string;
   amount: number | string;
   tier: string;
-  type?: 'MEMBERSHIP' | 'SHOP_ORDER' | 'DONATION';
+  type: 'MEMBERSHIP' | 'SHOP_ORDER' | 'DONATION';
   fullName: string;
   firstName: string;
   lastName: string;
@@ -43,6 +68,7 @@ interface PendingTransaction {
   shopOrderDetails?: {
     itemId: string;
     itemName: string;
+    quantity: number;
     size: string;
     streetAddress: string;
     city: string;
@@ -52,10 +78,12 @@ interface PendingTransaction {
     purpose: string;
     supporterName: string;
   };
-  status: 'PENDING' | 'SUCCESS' | 'FAILED';
+  status: 'PENDING' | 'PAID' | 'FAILED' | 'CANCELLED';
+  fulfillmentStatus?: 'DELIVERED';
   referenceNumber?: string;
   paymentMethod?: string;
   createdAt: string;
+  updatedAt: string;
   verifiedAt?: string;
   isSandbox: boolean;
   verifyToken: string;
@@ -238,11 +266,7 @@ async function startServer() {
   app.use('/halaba-fc/images', express.static(path.join(__dirname, 'public', 'images')));
 
   const CHAPA_SECRET_KEY = process.env.CHAPA_SECRET_KEY || '';
-  const isChapaConfigured = Boolean(
-    CHAPA_SECRET_KEY &&
-    !CHAPA_SECRET_KEY.includes('sample_secret_key') &&
-    CHAPA_SECRET_KEY.startsWith('CHASECK')
-  );
+  const isChapaConfigured = isValidChapaSecretKey(CHAPA_SECRET_KEY);
 
   // Cache for GitHub APK release resolution (5 minute TTL)
   let cachedApkInfo: {
@@ -359,122 +383,252 @@ async function startServer() {
     });
   });
 
+  async function resolveExpressAuthoritativeProduct(
+    itemId: string
+  ): Promise<{ ok: true; name: string; price: number } | { ok: false; status: number; error: string }> {
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(itemId)) {
+      return { ok: false, status: 400, error: 'Invalid shop product ID format.' };
+    }
+
+    const projectId = (process.env.VITE_FIREBASE_PROJECT_ID || 'halabafc').trim();
+    const docUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents/products/${encodeURIComponent(itemId)}`;
+
+    try {
+      const docRes = await fetch(docUrl, { method: 'GET', headers: { Accept: 'application/json' } });
+      if (docRes.ok) {
+        const docJson = (await docRes.json()) as any;
+        const fields = docJson?.fields;
+        if (fields) {
+          const inStock = fields.inStock?.booleanValue !== undefined ? Boolean(fields.inStock.booleanValue) : true;
+          if (!inStock) {
+            return { ok: false, status: 400, error: 'Selected shop product is currently out of stock.' };
+          }
+          const rawPrice =
+            typeof fields.price?.doubleValue === 'number'
+              ? fields.price.doubleValue
+              : fields.price?.integerValue !== undefined
+              ? Number(fields.price.integerValue)
+              : NaN;
+          const price = normalizeEtbAmount(rawPrice);
+          if (price !== null && price > 0) {
+            const name =
+              fields.name?.stringValue ||
+              fields.name?.mapValue?.fields?.en?.stringValue ||
+              'Halaba FC Merchandise';
+            return { ok: true, name: String(name), price };
+          }
+        }
+      }
+    } catch {
+      // Fall through to local catalog only when in local sandbox mode
+    }
+
+    if (!isChapaConfigured && LOCAL_DEV_SHOP_CATALOG[itemId]) {
+      return {
+        ok: true,
+        name: LOCAL_DEV_SHOP_CATALOG[itemId].name,
+        price: LOCAL_DEV_SHOP_CATALOG[itemId].price,
+      };
+    }
+
+    return {
+      ok: false,
+      status: 404,
+      error: 'Unknown or unconfigured shop product.',
+    };
+  }
+
   /**
    * POST /api/initialize-payment
    * Initializes a Chapa transaction for membership, jersey shop checkout, or supporter donation.
-   * Explicitly passes the dynamic amount directly into Chapa's payload.
    */
   app.post('/api/initialize-payment', paymentRateLimit, async (req: Request, res: Response) => {
     try {
-      const {
-        amount,
-        tier,
-        type = 'MEMBERSHIP',
-        title,
-        description,
-        fullName,
-        phone,
-        email,
-        cityOrRegion,
-        dateOfBirth,
-        gender,
-        preferredLanguage,
-        photoUrl,
-        shopOrderDetails,
-        donationDetails,
-        tx_ref: customTxRef,
-      } = req.body;
-
-      const numericAmount = Number(amount);
-      if (!Number.isFinite(numericAmount) || numericAmount <= 0 || numericAmount > 1000000) {
+      const body = req.body || {};
+      const resolvedType = normalizePaymentType(body.type ?? body.paymentType);
+      if (!resolvedType) {
         return res.status(400).json({
           success: false,
-          error: 'A valid amount between 1 and 1,000,000 ETB is required for payment initialization.',
+          error: 'Invalid or missing payment type. Allowed types: SHOP_ORDER, DONATION, MEMBERSHIP.',
         });
       }
 
-      if (typeof fullName !== 'string' || !fullName.trim() || typeof phone !== 'string' || !phone.trim()) {
+      if (body.currency !== undefined && body.currency !== null && body.currency !== '') {
+        if (String(body.currency).trim().toUpperCase() !== ALLOWED_CURRENCY) {
+          return res.status(400).json({
+            success: false,
+            error: 'Unsupported currency. Only ETB is accepted.',
+          });
+        }
+      }
+
+      const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : '';
+      const rawPhone = typeof body.phone === 'string' ? body.phone.trim() : '';
+      const cleanPhone = rawPhone.replace(/[^\d+]/g, '');
+      const digitCount = cleanPhone.replace(/\D/g, '').length;
+
+      if (fullName.length < 2 || digitCount < 8 || digitCount > 15) {
         return res.status(400).json({
           success: false,
-          error: 'Full name and phone number are required.',
+          error: 'Full name and a valid phone number are required.',
         });
       }
 
-      const safePhotoUrl = photoUrl ? sanitizeImageUrl(photoUrl, 900000) : '';
-      if (photoUrl && safePhotoUrl === null) {
+      const rawEmail = typeof body.email === 'string' ? body.email.trim() : '';
+      if (rawEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+        return res.status(400).json({
+          success: false,
+          error: 'Invalid email address format.',
+        });
+      }
+
+      const safePhotoUrl = body.photoUrl ? sanitizeImageUrl(body.photoUrl, 900000) : '';
+      if (body.photoUrl && safePhotoUrl === null) {
         return res.status(400).json({
           success: false,
           error: 'Invalid member photo format.',
         });
       }
 
-      // Format names for Chapa
-      const nameParts = fullName.trim().split(/\s+/);
-      const firstName = nameParts[0] || 'Halaba';
-      const lastName = nameParts.slice(1).join(' ') || 'Supporter';
-
-      // Clean phone number (e.g. 09... or +251...)
-      const cleanPhone = phone.trim().replace(/[^\d+]/g, '');
-
-      const txPrefix = type === 'SHOP_ORDER' ? 'halaba-shop' : type === 'DONATION' ? 'halaba-donate' : 'halaba-tx';
-      const normalizedCustomRef =
-        typeof customTxRef === 'string' && /^[a-zA-Z0-9_-]{8,80}$/.test(customTxRef.trim())
-          ? customTxRef.trim()
-          : '';
-      const txRef = normalizedCustomRef || `${txPrefix}-${Date.now()}-${crypto.randomInt(1000, 9999)}`;
-
-      if (pendingTransactions.has(txRef)) {
-        return res.status(409).json({
+      const hasClientAmount =
+        body.amount !== undefined && body.amount !== null && String(body.amount).trim() !== '';
+      const parsedClientAmount = hasClientAmount ? normalizeEtbAmount(body.amount) : null;
+      if (hasClientAmount && parsedClientAmount === null) {
+        return res.status(400).json({
           success: false,
-          error: 'Transaction reference already exists.',
+          error: 'Invalid payment amount. Must be a positive ETB number.',
         });
       }
 
-      const userEmail = typeof email === 'string' && email.includes('@') ? email.trim() : `supporter-${txRef.slice(-6)}@halabafc.et`;
+      let expectedAmount = 0;
+      let resolvedTier = 'STANDARD';
+      let normalizedShopDetails: PendingTransaction['shopOrderDetails'];
+      let normalizedDonationDetails: PendingTransaction['donationDetails'];
+      let paymentTitle = '';
+      let paymentDesc = '';
+
+      if (resolvedType === 'MEMBERSHIP') {
+        const normalizedTier = normalizeMembershipTier(body.tier ?? body.membershipTier);
+        if (!normalizedTier) {
+          return res.status(400).json({
+            success: false,
+            error: 'Invalid membership tier. Allowed tiers: SUPPORTER, STANDARD, PREMIUM.',
+          });
+        }
+        resolvedTier = normalizedTier;
+        expectedAmount = MEMBERSHIP_TIER_PRICES[normalizedTier];
+        if (parsedClientAmount !== null && !amountsMatch(parsedClientAmount, expectedAmount)) {
+          return res.status(400).json({
+            success: false,
+            error: `Membership fee for ${normalizedTier} must be ${expectedAmount} ETB.`,
+          });
+        }
+        paymentTitle = `Halaba FC ${normalizedTier} Membership`;
+        paymentDesc = `Official membership registration fee (${expectedAmount} ETB)`;
+      } else if (resolvedType === 'DONATION') {
+        if (
+          parsedClientAmount === null ||
+          parsedClientAmount < MIN_DONATION_ETB ||
+          parsedClientAmount > MAX_DONATION_ETB
+        ) {
+          return res.status(400).json({
+            success: false,
+            error: `A valid donation amount between ${MIN_DONATION_ETB} and ${MAX_DONATION_ETB} ETB is required.`,
+          });
+        }
+        expectedAmount = parsedClientAmount;
+        const purpose =
+          (typeof body.donationDetails?.purpose === 'string' && body.donationDetails.purpose.trim()) ||
+          (typeof body.purpose === 'string' && body.purpose.trim()) ||
+          'General Club Support';
+        normalizedDonationDetails = {
+          purpose: purpose.slice(0, 160),
+          supporterName: fullName.slice(0, 160),
+        };
+        paymentTitle = 'Halaba City FC Supporter Donation';
+        paymentDesc = `Club Donation: ${normalizedDonationDetails.purpose} (${expectedAmount} ETB)`;
+      } else {
+        const shopObj =
+          body.shopOrderDetails && typeof body.shopOrderDetails === 'object' ? body.shopOrderDetails : {};
+        const itemId = typeof (shopObj.itemId ?? body.itemId) === 'string'
+          ? String(shopObj.itemId ?? body.itemId).trim()
+          : '';
+        if (!itemId) {
+          return res.status(400).json({
+            success: false,
+            error: 'A valid shop itemId is required for shop orders.',
+          });
+        }
+        const qty = Number(shopObj.quantity ?? body.quantity ?? 1);
+        if (!Number.isInteger(qty) || qty < MIN_SHOP_QUANTITY || qty > MAX_SHOP_QUANTITY) {
+          return res.status(400).json({
+            success: false,
+            error: `Quantity must be a whole number between ${MIN_SHOP_QUANTITY} and ${MAX_SHOP_QUANTITY}.`,
+          });
+        }
+
+        const productLookup = await resolveExpressAuthoritativeProduct(itemId);
+        if (productLookup.ok === false) {
+          return res.status(productLookup.status).json({
+            success: false,
+            error: productLookup.error,
+          });
+        }
+
+        expectedAmount = Math.round(productLookup.price * qty * 100) / 100;
+        if (parsedClientAmount !== null && !amountsMatch(parsedClientAmount, expectedAmount)) {
+          return res.status(400).json({
+            success: false,
+            error: 'Submitted order total does not match authoritative product price and quantity.',
+          });
+        }
+
+        const size = typeof shopObj.size === 'string' && shopObj.size.trim() ? shopObj.size.trim() : 'Standard';
+        const city =
+          (typeof shopObj.city === 'string' && shopObj.city.trim()) ||
+          (typeof body.cityOrRegion === 'string' && body.cityOrRegion.trim()) ||
+          'Halaba Kulito';
+        normalizedShopDetails = {
+          itemId,
+          itemName: productLookup.name,
+          quantity: qty,
+          size: size.slice(0, 32),
+          streetAddress: typeof shopObj.streetAddress === 'string' ? shopObj.streetAddress.trim().slice(0, 240) : '',
+          city: city.slice(0, 120),
+          subcityOrRegion:
+            typeof shopObj.subcityOrRegion === 'string' && shopObj.subcityOrRegion.trim()
+              ? shopObj.subcityOrRegion.trim().slice(0, 120)
+              : city.slice(0, 120),
+        };
+        paymentTitle = `Halaba FC Shop: ${productLookup.name}`.slice(0, 50);
+        paymentDesc = `Merchandise order: ${productLookup.name} (Size: ${size}, Qty: ${qty}) - ${expectedAmount} ETB`;
+      }
+
+      const nameParts = fullName.split(/\s+/);
+      const firstName = (nameParts[0] || 'Halaba').slice(0, 80);
+      const lastName = (nameParts.slice(1).join(' ') || 'Supporter').slice(0, 80);
+
+      const txRef = generateServerTxRef(resolvedType);
+      const userEmail = rawEmail || `supporter-${txRef.slice(-8)}@halabacitysc.com`;
       const baseUrl = resolveSafeCallbackBaseUrl(req, PORT);
 
-      // Customization title and description based on transaction type
-      let paymentTitle = title;
-      let paymentDesc = description;
-
-      if (!paymentTitle) {
-        if (type === 'SHOP_ORDER') {
-          paymentTitle = `Halaba FC Shop: ${shopOrderDetails?.itemName || 'Jersey Order'}`;
-        } else if (type === 'DONATION') {
-          paymentTitle = 'Halaba City FC Supporter Donation';
-        } else {
-          paymentTitle = `Halaba FC ${tier || 'Official'} Membership`;
-        }
-      }
-
-      if (!paymentDesc) {
-        if (type === 'SHOP_ORDER') {
-          paymentDesc = `Merchandise order: ${shopOrderDetails?.itemName || 'Jersey'} (Size: ${shopOrderDetails?.size || 'Standard'}) - ${amount} ETB`;
-        } else if (type === 'DONATION') {
-          paymentDesc = `Club Donation: ${donationDetails?.purpose || 'General Club Support'} (${amount} ETB)`;
-        } else {
-          paymentDesc = `Membership registration fee (${amount} ETB)`;
-        }
-      }
-
-      // Chapa payload with dynamic amount explicitly passed
       const chapaPayload = {
-        amount: String(amount),
-        currency: 'ETB',
+        amount: String(expectedAmount),
+        currency: ALLOWED_CURRENCY,
         email: userEmail,
         first_name: firstName,
         last_name: lastName,
         phone_number: cleanPhone,
         tx_ref: txRef,
-        callback_url: `${baseUrl}/api/verify-payment/${txRef}`,
-        return_url: `${baseUrl}/?tx_ref=${txRef}&payment_completed=true&payment_type=${encodeURIComponent(String(type))}`,
+        callback_url: `${baseUrl}/api/verify-payment/${encodeURIComponent(txRef)}`,
+        return_url: `${baseUrl}/?tx_ref=${encodeURIComponent(txRef)}&payment_completed=true&payment_type=${encodeURIComponent(resolvedType)}`,
         'customization[title]': paymentTitle,
         'customization[description]': paymentDesc,
       };
 
-      console.log(`[Chapa Init] Initializing ${type} payment for tx_ref=${txRef}, amount=${amount} ETB, customer=${fullName}`);
+      console.log(`[Chapa Init] Initializing ${resolvedType} payment for tx_ref=${txRef}, amount=${expectedAmount} ETB`);
 
-      let checkoutUrl: string = '';
+      let checkoutUrl = '';
       let isSandbox = false;
       let chapaResponseData: any = null;
 
@@ -490,51 +644,60 @@ async function startServer() {
           });
 
           const chapaJson = await chapaRes.json();
-          console.log('[Chapa Response]:', chapaJson);
 
-          if (chapaRes.ok && chapaJson.status === 'success' && chapaJson.data?.checkout_url) {
+          if (
+            chapaRes.ok &&
+            chapaJson.status === 'success' &&
+            isValidChapaCheckoutUrl(chapaJson.data?.checkout_url)
+          ) {
             checkoutUrl = chapaJson.data.checkout_url;
             chapaResponseData = chapaJson.data;
           } else {
-            console.warn('[Chapa API Warning]:', chapaJson.message || 'Falling back to sandbox simulator');
-            isSandbox = true;
+            return res.status(502).json({
+              success: false,
+              error: 'Payment gateway rejected initialization request. Please try again.',
+            });
           }
-        } catch (apiErr) {
-          console.error('[Chapa API Network Error]:', apiErr);
-          isSandbox = true;
+        } catch {
+          return res.status(502).json({
+            success: false,
+            error: 'Unable to reach Chapa payment gateway. Please try again later.',
+          });
         }
       } else {
         isSandbox = true;
-      }
-
-      if (isSandbox) {
-        checkoutUrl = `/?chapa_modal=1&tx_ref=${txRef}&amount=${encodeURIComponent(String(amount))}&type=${encodeURIComponent(type)}&tier=${encodeURIComponent(tier || 'STANDARD')}`;
+        checkoutUrl = `/?chapa_modal=1&tx_ref=${txRef}&amount=${encodeURIComponent(String(expectedAmount))}&type=${encodeURIComponent(resolvedType)}&tier=${encodeURIComponent(resolvedTier)}`;
       }
 
       const verifyToken = crypto.randomUUID();
+      const now = new Date().toISOString();
 
-      // Store in pending transactions
       const transactionRecord: PendingTransaction = {
+        id: crypto.randomUUID(),
         tx_ref: txRef,
-        amount: String(numericAmount),
-        tier: tier || 'STANDARD',
-        type,
-        fullName: fullName.trim().slice(0, 160),
-        firstName: firstName.slice(0, 80),
-        lastName: lastName.slice(0, 80),
+        amount: String(expectedAmount),
+        tier: resolvedTier,
+        type: resolvedType,
+        fullName: fullName.slice(0, 160),
+        firstName,
+        lastName,
         email: userEmail.slice(0, 160),
         phone: cleanPhone.slice(0, 32),
-        cityOrRegion: String(cityOrRegion || shopOrderDetails?.city || 'Halaba').slice(0, 120),
-        dateOfBirth: typeof dateOfBirth === 'string' ? dateOfBirth.slice(0, 32) : '',
-        gender: typeof gender === 'string' ? gender.slice(0, 32) : '',
-        preferredLanguage: typeof preferredLanguage === 'string' ? preferredLanguage.slice(0, 16) : 'en',
+        cityOrRegion: String(
+          normalizedShopDetails?.city || body.cityOrRegion || 'Halaba Kulito'
+        ).slice(0, 120),
+        dateOfBirth: typeof body.dateOfBirth === 'string' ? body.dateOfBirth.slice(0, 32) : '',
+        gender: typeof body.gender === 'string' ? body.gender.slice(0, 32) : '',
+        preferredLanguage:
+          typeof body.preferredLanguage === 'string' ? body.preferredLanguage.slice(0, 16) : 'en',
         photoUrl: safePhotoUrl || '',
-        shopOrderDetails,
-        donationDetails,
+        shopOrderDetails: normalizedShopDetails,
+        donationDetails: normalizedDonationDetails,
         status: 'PENDING',
         isSandbox,
         verifyToken,
-        createdAt: new Date().toISOString(),
+        createdAt: now,
+        updatedAt: now,
         chapaData: chapaResponseData,
       };
 
@@ -545,11 +708,14 @@ async function startServer() {
         checkout_url: checkoutUrl,
         tx_ref: txRef,
         verify_token: verifyToken,
-        amount: String(numericAmount),
-        tier: tier || 'STANDARD',
-        type,
+        amount: String(expectedAmount),
+        expectedAmount,
+        currency: ALLOWED_CURRENCY,
+        paymentType: resolvedType,
+        type: resolvedType,
+        ...(resolvedType === 'MEMBERSHIP' ? { tier: resolvedTier } : {}),
         isSandbox,
-        message: 'Payment initialized successfully. Complete payment to verify transaction.',
+        message: 'Payment initialized successfully. Complete payment on Chapa to verify.',
       });
     } catch (error: any) {
       console.error('[Error in /api/initialize-payment]:', error);
@@ -560,25 +726,25 @@ async function startServer() {
     }
   });
 
-
   /**
    * GET & POST /api/verify-payment/:tx_ref
-   * Verifies the payment with Chapa.
-   * Registration MUST NOT be successful unless payment is verified!
    */
-  const handleVerify = async (txRef: string, req: Request, res: Response) => {
-    if (!txRef) {
+  const handleVerify = async (txRefRaw: string, req: Request, res: Response) => {
+    const txRef = typeof txRefRaw === 'string' ? txRefRaw.trim() : '';
+    if (!txRef || !/^[a-zA-Z0-9_-]{8,100}$/.test(txRef)) {
       return res.status(400).json({
+        success: false,
         verified: false,
-        error: 'Missing tx_ref parameter',
+        error: 'Invalid or missing transaction reference (tx_ref).',
       });
     }
 
     const transaction = pendingTransactions.get(txRef);
     if (!transaction) {
       return res.status(404).json({
+        success: false,
         verified: false,
-        error: 'No transaction found for the supplied reference.',
+        error: 'Transaction not found for the supplied reference.',
       });
     }
 
@@ -591,15 +757,21 @@ async function startServer() {
     const hasAdminAuth = !hasSessionToken ? (await isAdminBearerRequest(req)).ok : false;
     const includeFullDetails = hasSessionToken || hasAdminAuth;
 
-    const formatVerifiedPayload = (tx: PendingTransaction) => {
-      const type = tx.type || 'MEMBERSHIP';
+    const formatVerifiedPayload = (tx: PendingTransaction, alreadyVerified: boolean) => {
+      const type = tx.type;
       const base = {
+        success: true,
         verified: true,
-        status: 'success',
+        alreadyVerified,
+        status: 'PAID',
+        tx_ref: tx.tx_ref,
+        paymentType: type,
         type,
         referenceNumber: tx.referenceNumber,
-        amount: tx.amount,
-        tier: tx.tier,
+        amount: String(tx.amount),
+        expectedAmount: Number(tx.amount),
+        currency: ALLOWED_CURRENCY,
+        ...(type === 'MEMBERSHIP' ? { tier: tx.tier } : {}),
         verifiedAt: tx.verifiedAt,
       };
       if (!includeFullDetails) {
@@ -607,111 +779,188 @@ async function startServer() {
       }
       return {
         ...base,
-        order: type === 'SHOP_ORDER' ? {
-          orderNumber: tx.referenceNumber,
-          itemId: tx.shopOrderDetails?.itemId || 'item-unknown',
-          itemName: tx.shopOrderDetails?.itemName || 'Halaba Jersey',
-          size: tx.shopOrderDetails?.size || 'Standard',
-          amount: Number(tx.amount),
-          fullName: tx.fullName,
-          email: tx.email,
-          phone: tx.phone,
-          streetAddress: tx.shopOrderDetails?.streetAddress || '',
-          city: tx.shopOrderDetails?.city || tx.cityOrRegion,
-          subcityOrRegion: tx.shopOrderDetails?.subcityOrRegion || '',
-          status: 'PAID',
-          tx_ref: tx.tx_ref,
-          verifiedAt: tx.verifiedAt,
-        } : undefined,
-        donation: type === 'DONATION' ? {
-          donationNumber: tx.referenceNumber,
-          fullName: tx.fullName,
-          email: tx.email,
-          phone: tx.phone,
-          amount: Number(tx.amount),
-          purpose: tx.donationDetails?.purpose || 'General Club Support',
-          status: 'COMPLETED',
-          tx_ref: tx.tx_ref,
-          verifiedAt: tx.verifiedAt,
-        } : undefined,
-        member: type === 'MEMBERSHIP' ? {
-          fullName: tx.fullName,
-          dateOfBirth: tx.dateOfBirth,
-          gender: tx.gender,
-          phone: tx.phone,
-          email: tx.email,
-          cityOrRegion: tx.cityOrRegion,
-          membershipType: tx.tier,
-          preferredLanguage: tx.preferredLanguage,
-          photoUrl: tx.photoUrl,
-          referenceNumber: tx.referenceNumber,
-          amountPaid: tx.amount,
-          tx_ref: tx.tx_ref,
-          status: 'APPROVED',
-        } : undefined,
+        order:
+          type === 'SHOP_ORDER'
+            ? {
+                orderNumber: tx.referenceNumber,
+                itemId: tx.shopOrderDetails?.itemId || 'unknown',
+                itemName: tx.shopOrderDetails?.itemName || 'Halaba FC Merchandise',
+                quantity: tx.shopOrderDetails?.quantity || 1,
+                size: tx.shopOrderDetails?.size || 'Standard',
+                amount: Number(tx.amount),
+                fullName: tx.fullName,
+                email: tx.email,
+                phone: tx.phone,
+                streetAddress: tx.shopOrderDetails?.streetAddress || '',
+                city: tx.shopOrderDetails?.city || tx.cityOrRegion,
+                subcityOrRegion: tx.shopOrderDetails?.subcityOrRegion || '',
+                status: tx.fulfillmentStatus === 'DELIVERED' ? 'DELIVERED' : 'PAID',
+                tx_ref: tx.tx_ref,
+                verifiedAt: tx.verifiedAt,
+              }
+            : undefined,
+        donation:
+          type === 'DONATION'
+            ? {
+                donationNumber: tx.referenceNumber,
+                fullName: tx.fullName,
+                email: tx.email,
+                phone: tx.phone,
+                amount: Number(tx.amount),
+                purpose: tx.donationDetails?.purpose || 'General Club Support',
+                status: 'COMPLETED',
+                tx_ref: tx.tx_ref,
+                verifiedAt: tx.verifiedAt,
+              }
+            : undefined,
+        member:
+          type === 'MEMBERSHIP'
+            ? {
+                fullName: tx.fullName,
+                dateOfBirth: tx.dateOfBirth || '',
+                gender: tx.gender || '',
+                phone: tx.phone,
+                email: tx.email,
+                cityOrRegion: tx.cityOrRegion,
+                membershipType: tx.tier,
+                preferredLanguage: tx.preferredLanguage || 'en',
+                photoUrl: tx.photoUrl || undefined,
+                referenceNumber: tx.referenceNumber,
+                amountPaid: String(tx.amount),
+                tx_ref: tx.tx_ref,
+                status: 'APPROVED',
+                verifiedAt: tx.verifiedAt,
+              }
+            : undefined,
       };
     };
 
-    // If already verified
-    if (transaction.status === 'SUCCESS' && transaction.referenceNumber) {
-      return res.json(formatVerifiedPayload(transaction));
+    if (transaction.status === 'PAID' && transaction.referenceNumber) {
+      return res.json(formatVerifiedPayload(transaction, true));
     }
 
-    // If live transaction through Chapa API, query Chapa verification
+    if (transaction.status === 'CANCELLED') {
+      return res.json({
+        success: false,
+        verified: false,
+        status: 'CANCELLED',
+        tx_ref: transaction.tx_ref,
+        paymentType: transaction.type,
+        type: transaction.type,
+        message: 'Payment was cancelled and cannot be completed.',
+      });
+    }
+
     if (!transaction.isSandbox && isChapaConfigured) {
       try {
-        const verifyRes = await fetch(`https://api.chapa.co/v1/transaction/verify/${encodeURIComponent(txRef)}`, {
-          method: 'GET',
-          headers: {
-            Authorization: `Bearer ${CHAPA_SECRET_KEY}`,
-          },
-        });
+        const verifyRes = await fetch(
+          `https://api.chapa.co/v1/transaction/verify/${encodeURIComponent(txRef)}`,
+          {
+            method: 'GET',
+            headers: {
+              Authorization: `Bearer ${CHAPA_SECRET_KEY}`,
+              Accept: 'application/json',
+            },
+          }
+        );
 
         const verifyJson = await verifyRes.json();
-        console.log(`[Chapa Verify ${txRef}]:`, verifyJson?.status);
-
-        if (verifyRes.ok && verifyJson.status === 'success' && verifyJson.data?.status === 'success') {
-          const randNum = crypto.randomInt(1000, 9999);
-          const type = transaction.type || 'MEMBERSHIP';
-          const refNumber = type === 'SHOP_ORDER'
-            ? `HCFC-SHOP-${randNum}`
-            : type === 'DONATION'
-            ? `HCFC-DON-${randNum}`
-            : `HCFC-2026-M${randNum}`;
-
-          transaction.status = 'SUCCESS';
-          transaction.referenceNumber = refNumber;
-          transaction.verifiedAt = new Date().toISOString();
-          transaction.chapaData = verifyJson.data;
-
-          pendingTransactions.set(txRef, transaction);
-
-          return res.json({
-            ...formatVerifiedPayload(transaction),
-            message: 'Chapa payment successfully verified.',
-          });
-        } else {
-          return res.json({
+        if (!verifyRes.ok) {
+          return res.status(502).json({
+            success: false,
             verified: false,
-            status: verifyJson.data?.status || 'pending',
-            message: 'Payment has not been completed or verified yet on Chapa.',
+            error: 'Payment gateway verification request failed.',
           });
         }
-      } catch (err: any) {
-        console.error('[Chapa Verify API Error]:', err);
-        return res.status(502).json({
+
+        const topStatus = String(verifyJson?.status || '').trim().toLowerCase();
+        const dataStatus = String(verifyJson?.data?.status || '').trim().toLowerCase();
+
+        if (dataStatus === 'failed' || (topStatus === 'failed' && !dataStatus)) {
+          transaction.status = 'FAILED';
+          transaction.updatedAt = new Date().toISOString();
+          pendingTransactions.set(txRef, transaction);
+          return res.json({
+            success: false,
+            verified: false,
+            status: 'FAILED',
+            tx_ref: transaction.tx_ref,
+            paymentType: transaction.type,
+            type: transaction.type,
+            message: 'Payment failed on the payment gateway.',
+          });
+        }
+
+        if (dataStatus === 'cancelled' || dataStatus === 'canceled') {
+          transaction.status = 'CANCELLED';
+          transaction.updatedAt = new Date().toISOString();
+          pendingTransactions.set(txRef, transaction);
+          return res.json({
+            success: false,
+            verified: false,
+            status: 'CANCELLED',
+            tx_ref: transaction.tx_ref,
+            paymentType: transaction.type,
+            type: transaction.type,
+            message: 'Payment was cancelled on the payment gateway.',
+          });
+        }
+
+        if (topStatus === 'success' && dataStatus === 'success') {
+          const returnedTxRef = String(verifyJson.data?.tx_ref || '').trim();
+          const returnedCurrency = String(verifyJson.data?.currency || '').trim().toUpperCase();
+          const paidAmount = normalizeEtbAmount(verifyJson.data?.amount);
+          const expectedAmount = Number(transaction.amount);
+
+          if (
+            returnedTxRef !== transaction.tx_ref ||
+            returnedCurrency !== ALLOWED_CURRENCY ||
+            paidAmount === null ||
+            !amountsMatch(paidAmount, expectedAmount)
+          ) {
+            return res.status(422).json({
+              success: false,
+              verified: false,
+              error: 'Payment verification failed integrity checks (tx_ref, currency, or amount mismatch).',
+            });
+          }
+
+          transaction.status = 'PAID';
+          transaction.referenceNumber = generateVerificationReference(transaction.type);
+          transaction.verifiedAt = new Date().toISOString();
+          transaction.updatedAt = transaction.verifiedAt;
+          transaction.chapaData = verifyJson.data;
+          pendingTransactions.set(txRef, transaction);
+
+          return res.json(formatVerifiedPayload(transaction, false));
+        }
+
+        return res.json({
+          success: false,
           verified: false,
-          error: 'Error communicating with Chapa verification endpoint.',
+          status: transaction.status,
+          tx_ref: transaction.tx_ref,
+          paymentType: transaction.type,
+          type: transaction.type,
+          message: 'Payment has not been completed or verified yet on Chapa.',
+        });
+      } catch {
+        return res.status(502).json({
+          success: false,
+          verified: false,
+          error: 'Unable to reach Chapa verification endpoint. Please try again later.',
         });
       }
     }
 
-    // In sandbox or pending state:
     return res.json({
+      success: false,
       verified: false,
-      status: transaction.status.toLowerCase(),
+      status: transaction.status,
       isSandbox: transaction.isSandbox,
-      type: transaction.type || 'MEMBERSHIP',
+      paymentType: transaction.type,
+      type: transaction.type,
+      tx_ref: transaction.tx_ref,
       message: 'Payment has not been completed or verified yet. Please complete the payment first.',
     });
   };
@@ -727,14 +976,13 @@ async function startServer() {
   });
 
   /**
-   * POST /api/complete-sandbox-payment
-   * Simulates successful payment completion ONLY for sandbox/test sessions with matching verify_token
+   * POST /api/complete-sandbox-payment (Local dev without CHAPA_SECRET_KEY only)
    */
   app.post('/api/complete-sandbox-payment', paymentRateLimit, (req: Request, res: Response) => {
     if (isChapaConfigured) {
       return res.status(403).json({
         success: false,
-        error: 'Sandbox payment completion is disabled while live payment gateway is active.',
+        error: 'Sandbox payment completion is disabled while Chapa gateway is configured.',
       });
     }
 
@@ -751,7 +999,7 @@ async function startServer() {
     if (!transaction.isSandbox) {
       return res.status(403).json({
         success: false,
-        error: 'Sandbox completion is not permitted for live transactions.',
+        error: 'Sandbox completion is not permitted for Chapa transactions.',
       });
     }
 
@@ -762,158 +1010,261 @@ async function startServer() {
       });
     }
 
-    if (transaction.status === 'SUCCESS') {
+    if (transaction.status === 'PAID') {
       return res.status(409).json({
         success: false,
         error: 'Transaction has already been completed.',
       });
     }
 
-    const randNum = crypto.randomInt(1000, 9999);
-    const type = transaction.type || 'MEMBERSHIP';
-    const refNumber = type === 'SHOP_ORDER'
-      ? `HCFC-SHOP-${randNum}`
-      : type === 'DONATION'
-      ? `HCFC-DON-${randNum}`
-      : `HCFC-2026-M${randNum}`;
-
-    transaction.status = 'SUCCESS';
+    const refNumber = generateVerificationReference(transaction.type);
+    const now = new Date().toISOString();
+    transaction.status = 'PAID';
     transaction.referenceNumber = refNumber;
     transaction.paymentMethod = typeof method === 'string' && method.trim() ? method.trim() : 'Telebirr';
-    transaction.verifiedAt = new Date().toISOString();
+    transaction.verifiedAt = now;
+    transaction.updatedAt = now;
 
     pendingTransactions.set(transaction.tx_ref, transaction);
-
-    console.log(`[Sandbox Paid] Completed ${type} payment for ${transaction.tx_ref}, refNumber=${refNumber}, amount=${transaction.amount}`);
 
     return res.json({
       success: true,
       verified: true,
-      type,
+      status: 'PAID',
+      paymentType: transaction.type,
+      type: transaction.type,
       referenceNumber: refNumber,
-      amount: transaction.amount,
+      amount: String(transaction.amount),
+      expectedAmount: Number(transaction.amount),
+      currency: ALLOWED_CURRENCY,
       tier: transaction.tier,
       verifiedAt: transaction.verifiedAt,
-      order: type === 'SHOP_ORDER' ? {
-        orderNumber: refNumber,
-        itemId: transaction.shopOrderDetails?.itemId || 'item-unknown',
-        itemName: transaction.shopOrderDetails?.itemName || 'Halaba Jersey',
-        size: transaction.shopOrderDetails?.size || 'Standard',
-        amount: Number(transaction.amount),
-        fullName: transaction.fullName,
-        email: transaction.email,
-        phone: transaction.phone,
-        streetAddress: transaction.shopOrderDetails?.streetAddress || '',
-        city: transaction.shopOrderDetails?.city || transaction.cityOrRegion,
-        subcityOrRegion: transaction.shopOrderDetails?.subcityOrRegion || '',
-        status: 'PAID',
-        tx_ref: transaction.tx_ref,
-        verifiedAt: transaction.verifiedAt,
-      } : undefined,
-      donation: type === 'DONATION' ? {
-        donationNumber: refNumber,
-        fullName: transaction.fullName,
-        email: transaction.email,
-        phone: transaction.phone,
-        amount: Number(transaction.amount),
-        purpose: transaction.donationDetails?.purpose || 'General Club Support',
-        status: 'COMPLETED',
-        tx_ref: transaction.tx_ref,
-        verifiedAt: transaction.verifiedAt,
-      } : undefined,
-      member: type === 'MEMBERSHIP' ? {
-        fullName: transaction.fullName,
-        dateOfBirth: transaction.dateOfBirth,
-        gender: transaction.gender,
-        phone: transaction.phone,
-        email: transaction.email,
-        cityOrRegion: transaction.cityOrRegion,
-        membershipType: transaction.tier,
-        preferredLanguage: transaction.preferredLanguage,
-        photoUrl: transaction.photoUrl,
-        referenceNumber: refNumber,
-        amountPaid: transaction.amount,
-        tx_ref: transaction.tx_ref,
-        status: 'APPROVED',
-      } : undefined,
+      order:
+        transaction.type === 'SHOP_ORDER'
+          ? {
+              orderNumber: refNumber,
+              itemId: transaction.shopOrderDetails?.itemId || 'unknown',
+              itemName: transaction.shopOrderDetails?.itemName || 'Halaba Jersey',
+              quantity: transaction.shopOrderDetails?.quantity || 1,
+              size: transaction.shopOrderDetails?.size || 'Standard',
+              amount: Number(transaction.amount),
+              fullName: transaction.fullName,
+              email: transaction.email,
+              phone: transaction.phone,
+              streetAddress: transaction.shopOrderDetails?.streetAddress || '',
+              city: transaction.shopOrderDetails?.city || transaction.cityOrRegion,
+              subcityOrRegion: transaction.shopOrderDetails?.subcityOrRegion || '',
+              status: 'PAID',
+              tx_ref: transaction.tx_ref,
+              verifiedAt: transaction.verifiedAt,
+            }
+          : undefined,
+      donation:
+        transaction.type === 'DONATION'
+          ? {
+              donationNumber: refNumber,
+              fullName: transaction.fullName,
+              email: transaction.email,
+              phone: transaction.phone,
+              amount: Number(transaction.amount),
+              purpose: transaction.donationDetails?.purpose || 'General Club Support',
+              status: 'COMPLETED',
+              tx_ref: transaction.tx_ref,
+              verifiedAt: transaction.verifiedAt,
+            }
+          : undefined,
+      member:
+        transaction.type === 'MEMBERSHIP'
+          ? {
+              fullName: transaction.fullName,
+              dateOfBirth: transaction.dateOfBirth,
+              gender: transaction.gender,
+              phone: transaction.phone,
+              email: transaction.email,
+              cityOrRegion: transaction.cityOrRegion,
+              membershipType: transaction.tier,
+              preferredLanguage: transaction.preferredLanguage,
+              photoUrl: transaction.photoUrl,
+              referenceNumber: refNumber,
+              amountPaid: String(transaction.amount),
+              tx_ref: transaction.tx_ref,
+              status: 'APPROVED',
+              verifiedAt: transaction.verifiedAt,
+            }
+          : undefined,
       message: 'Sandbox payment completed and verified.',
     });
   });
 
   /**
    * GET /api/payment-status/:tx_ref
-   * Quick status check (non-PII summary only)
    */
   app.get('/api/payment-status/:tx_ref', (req: Request, res: Response) => {
     const txRef = Array.isArray(req.params.tx_ref) ? req.params.tx_ref[0] : req.params.tx_ref;
     const transaction = txRef ? pendingTransactions.get(txRef) : undefined;
     if (!transaction) {
-      return res.status(404).json({ found: false });
+      return res.status(404).json({ success: false, found: false, error: 'Transaction not found.' });
     }
     return res.json({
+      success: true,
       found: true,
+      tx_ref: transaction.tx_ref,
       status: transaction.status,
-      type: transaction.type || 'MEMBERSHIP',
-      amount: transaction.amount,
-      tier: transaction.tier,
+      paymentType: transaction.type,
+      type: transaction.type,
+      amount: String(transaction.amount),
+      expectedAmount: Number(transaction.amount),
+      currency: ALLOWED_CURRENCY,
+      tier: transaction.type === 'MEMBERSHIP' ? transaction.tier : undefined,
       isSandbox: transaction.isSandbox,
-      referenceNumber: transaction.referenceNumber,
+      referenceNumber: transaction.status === 'PAID' ? transaction.referenceNumber : null,
+      createdAt: transaction.createdAt,
+      updatedAt: transaction.updatedAt,
+      verifiedAt: transaction.verifiedAt || null,
     });
   });
 
+  function formatExpressShopOrder(tx: PendingTransaction) {
+    let status: 'PENDING' | 'PAID' | 'DELIVERED' | 'FAILED' | 'CANCELLED' = 'PENDING';
+    if (tx.status === 'PAID') {
+      status = tx.fulfillmentStatus === 'DELIVERED' ? 'DELIVERED' : 'PAID';
+    } else if (tx.status === 'FAILED') {
+      status = 'FAILED';
+    } else if (tx.status === 'CANCELLED') {
+      status = 'CANCELLED';
+    }
+    return {
+      id: tx.id,
+      orderNumber: tx.referenceNumber || tx.tx_ref,
+      itemId: tx.shopOrderDetails?.itemId || 'unknown',
+      itemName: tx.shopOrderDetails?.itemName || 'Halaba FC Jersey',
+      quantity: tx.shopOrderDetails?.quantity || 1,
+      size: tx.shopOrderDetails?.size || 'Standard',
+      amount: Number(tx.amount),
+      fullName: tx.fullName,
+      email: tx.email,
+      phone: tx.phone,
+      streetAddress: tx.shopOrderDetails?.streetAddress || '',
+      city: tx.shopOrderDetails?.city || tx.cityOrRegion,
+      subcityOrRegion: tx.shopOrderDetails?.subcityOrRegion || '',
+      status,
+      tx_ref: tx.tx_ref,
+      createdAt: tx.createdAt,
+      verifiedAt: tx.verifiedAt,
+    };
+  }
+
   /**
-   * GET /api/shop-orders
-   * Retrieves all jersey & merchandise transactions (Admin Authenticated Only)
+   * GET /api/shop-orders (Admin Authenticated Only)
    */
   app.get('/api/shop-orders', requireExpressAdminAuth, (_req: Request, res: Response) => {
     const orders: any[] = [];
     pendingTransactions.forEach((tx) => {
-      if (tx.type === 'SHOP_ORDER' || tx.shopOrderDetails) {
-        orders.push({
-          orderNumber: tx.referenceNumber || tx.tx_ref,
-          itemId: tx.shopOrderDetails?.itemId || 'unknown',
-          itemName: tx.shopOrderDetails?.itemName || 'Halaba FC Jersey',
-          size: tx.shopOrderDetails?.size || 'Standard',
-          amount: Number(tx.amount),
-          fullName: tx.fullName,
-          email: tx.email,
-          phone: tx.phone,
-          streetAddress: tx.shopOrderDetails?.streetAddress || '',
-          city: tx.shopOrderDetails?.city || tx.cityOrRegion,
-          subcityOrRegion: tx.shopOrderDetails?.subcityOrRegion || '',
-          status: tx.status === 'SUCCESS' ? 'PAID' : 'PENDING',
-          tx_ref: tx.tx_ref,
-          createdAt: tx.createdAt,
-          verifiedAt: tx.verifiedAt,
-        });
+      if (tx.type === 'SHOP_ORDER') {
+        orders.push(formatExpressShopOrder(tx));
       }
     });
+    orders.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
     return res.json({ success: true, count: orders.length, orders });
   });
 
   /**
-   * GET /api/donations
-   * Retrieves all supporter donations (Admin Authenticated Only)
+   * PATCH / PUT /api/shop-orders/:id (Admin Authenticated Only)
+   */
+  const handleExpressShopOrderStatusUpdate = (req: Request, res: Response) => {
+    const identifier = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const nextStatus = typeof req.body?.status === 'string' ? req.body.status.trim().toUpperCase() : '';
+    if (nextStatus !== 'DELIVERED' && nextStatus !== 'PAID') {
+      return res.status(400).json({ success: false, error: 'Allowed statuses: PAID, DELIVERED.' });
+    }
+    let matched: PendingTransaction | undefined;
+    pendingTransactions.forEach((tx) => {
+      if (
+        tx.type === 'SHOP_ORDER' &&
+        (tx.id === identifier || tx.tx_ref === identifier || tx.referenceNumber === identifier)
+      ) {
+        matched = tx;
+      }
+    });
+    if (!matched) {
+      return res.status(404).json({ success: false, error: 'Shop order not found.' });
+    }
+    if (matched.status !== 'PAID') {
+      return res.status(409).json({
+        success: false,
+        error: 'Only Chapa-verified PAID shop orders can be marked as delivered.',
+      });
+    }
+    matched.fulfillmentStatus = nextStatus === 'DELIVERED' ? 'DELIVERED' : undefined;
+    matched.updatedAt = new Date().toISOString();
+    pendingTransactions.set(matched.tx_ref, matched);
+    return res.json({ success: true, order: formatExpressShopOrder(matched) });
+  };
+  app.patch('/api/shop-orders/:id', requireExpressAdminAuth, handleExpressShopOrderStatusUpdate);
+  app.put('/api/shop-orders/:id', requireExpressAdminAuth, handleExpressShopOrderStatusUpdate);
+
+  /**
+   * GET /api/donations (Admin Authenticated Only)
    */
   app.get('/api/donations', requireExpressAdminAuth, (_req: Request, res: Response) => {
     const donations: any[] = [];
     pendingTransactions.forEach((tx) => {
-      if (tx.type === 'DONATION' || tx.donationDetails) {
+      if (tx.type === 'DONATION') {
+        const status: 'PENDING' | 'COMPLETED' | 'FAILED' | 'CANCELLED' =
+          tx.status === 'PAID'
+            ? 'COMPLETED'
+            : tx.status === 'FAILED'
+            ? 'FAILED'
+            : tx.status === 'CANCELLED'
+            ? 'CANCELLED'
+            : 'PENDING';
         donations.push({
+          id: tx.id,
           donationNumber: tx.referenceNumber || tx.tx_ref,
           fullName: tx.fullName,
           email: tx.email,
           phone: tx.phone,
           amount: Number(tx.amount),
           purpose: tx.donationDetails?.purpose || 'General Club Support',
-          status: tx.status === 'SUCCESS' ? 'COMPLETED' : 'PENDING',
+          status,
           tx_ref: tx.tx_ref,
           createdAt: tx.createdAt,
           verifiedAt: tx.verifiedAt,
         });
       }
     });
+    donations.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
     return res.json({ success: true, count: donations.length, donations });
+  });
+
+  /**
+   * GET /api/membership-payments (Admin Authenticated Only)
+   */
+  app.get('/api/membership-payments', requireExpressAdminAuth, (_req: Request, res: Response) => {
+    const payments: any[] = [];
+    pendingTransactions.forEach((tx) => {
+      if (tx.type === 'MEMBERSHIP') {
+        payments.push({
+          id: tx.id,
+          tx_ref: tx.tx_ref,
+          referenceNumber: tx.referenceNumber || null,
+          paymentStatus: tx.status,
+          tier: tx.tier,
+          amount: Number(tx.amount),
+          fullName: tx.fullName,
+          phone: tx.phone,
+          email: tx.email,
+          cityOrRegion: tx.cityOrRegion,
+          dateOfBirth: tx.dateOfBirth || '',
+          gender: tx.gender || undefined,
+          preferredLanguage: tx.preferredLanguage || 'en',
+          createdAt: tx.createdAt,
+          verifiedAt: tx.verifiedAt,
+        });
+      }
+    });
+    payments.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+    return res.json({ success: true, count: payments.length, payments });
   });
 
   /**
@@ -1183,24 +1534,40 @@ async function startServer() {
       }
     });
   } else {
-    // Disable HMR in middleware mode to avoid conflicting WebSocket servers and crashes in dev environment
+    // Disable HMR/WS in middleware mode and wait for dependency optimization cleanly before serving requests
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
         host: HOST,
         port: PORT,
         hmr: false,
+        ws: false,
+        watch: {
+          ignored: [
+            '**/public/ota/**',
+            '**/public/update-check.json',
+            '**/dist/**',
+            '**/.git/**',
+            '**/android/**',
+          ],
+        },
       },
       appType: 'spa',
     });
-    // Wait until Vite's background optimizeDeps finishes committing _metadata.json before accepting requests
-    const viteMetaPath = path.join(__dirname, 'node_modules', '.vite', 'deps', '_metadata.json');
-    await vite.transformRequest('/node_modules/.vite/deps/react.js').catch(() => {});
-    for (let attempt = 0; attempt < 40 && !fs.existsSync(viteMetaPath); attempt++) {
+    const viteCacheRoot = path.join(__dirname, 'node_modules', '.vite');
+    const viteMetaPath = path.join(viteCacheRoot, 'deps', '_metadata.json');
+    for (let attempt = 0; attempt < 80; attempt++) {
+      const hasMeta = fs.existsSync(viteMetaPath);
+      const hasTemp =
+        fs.existsSync(viteCacheRoot) &&
+        fs.readdirSync(viteCacheRoot).some((entry) => entry.startsWith('deps_temp_'));
+      if (hasMeta && !hasTemp) break;
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
-    vite.moduleGraph.invalidateAll();
-    await vite.warmupRequest('/src/main.tsx');
+    await Promise.allSettled([
+      vite.warmupRequest('/src/main.tsx'),
+      vite.warmupRequest('/src/firebase.ts'),
+    ]);
     app.use(vite.middlewares);
   }
 
