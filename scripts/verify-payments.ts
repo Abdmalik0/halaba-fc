@@ -1934,19 +1934,12 @@ async function runTests() {
       assert.equal(unpaidCertRes.status, 404);
     });
 
-    // 19. Portrait A4 jsPDF export dependency produces valid PDF document bytes
-    await test('19. jsPDF portrait A4 document generation produces valid PDF output', async () => {
-      const { jsPDF } = await import('jspdf');
-      const pdf = new jsPDF({
-        orientation: 'portrait',
-        unit: 'mm',
-        format: 'a4',
-      });
-      pdf.text('HALABA City FC - Donation Thank-You Card', 20, 20);
-      const out = pdf.output('arraybuffer');
-      const header = Buffer.from(out).subarray(0, 5).toString('utf8');
-      assert.equal(header, '%PDF-');
-      assert.ok(out.byteLength > 500);
+    // 19. JPEG image export and QR verification dependencies are available for Thank-You Card rendering
+    await test('19. html-to-image toJpeg and qrcode.react QRCodeSVG exports are available', async () => {
+      const { toJpeg } = await import('html-to-image');
+      const qrMod = await import('qrcode.react');
+      assert.equal(typeof toJpeg, 'function');
+      assert.ok(Boolean(qrMod.QRCodeSVG));
     });
 
     console.log('\n-----------------------------------------------------------------');

@@ -578,14 +578,15 @@ select,
     break-inside: avoid !important;
   }
 
-  /* Print Donation Thank-You Card full-bleed portrait A4 */
+  /* Print Donation Thank-You Card cleanly centered on portrait A4 */
   #printable-donation-certificate {
     page: certificate !important;
     position: fixed !important;
-    left: 0 !important;
-    top: 0 !important;
-    width: 210mm !important;
-    height: 297mm !important;
+    left: 50% !important;
+    top: 50% !important;
+    transform: translate(-50%, -50%) !important;
+    width: 180mm !important;
+    height: 240mm !important;
     margin: 0 !important;
     padding: 0 !important;
     box-shadow: none !important;
@@ -604,6 +605,6 @@ select,
 
   @page certificate {
     size: A4 portrait;
-    margin: 0;
+    margin: 8mm;
   }
 }

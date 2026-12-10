@@ -208,7 +208,6 @@ export default defineConfig(() => {
         'lucide-react',
         'qrcode.react',
         'html-to-image',
-        'jspdf',
         '@capgo/capacitor-updater',
       ],
     },
