@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { toJpeg } from 'html-to-image';
+import { toCanvas } from 'html-to-image';
 import {
   Check,
   Copy,
@@ -55,26 +55,361 @@ async function waitForCardAssets(element: HTMLElement): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 120));
 }
 
-async function captureThankYouCardJpeg(element: HTMLElement): Promise<string> {
+async function loadImageElement(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    const timer = setTimeout(() => resolve(null), 2000);
+    const finish = (result: HTMLImageElement | null) => {
+      clearTimeout(timer);
+      resolve(result);
+    };
+    img.crossOrigin = 'anonymous';
+    img.onload = () => finish(img);
+    img.onerror = () => finish(null);
+    img.src = src;
+  });
+}
+
+function isCanvasBlankRed(canvas: HTMLCanvasElement): boolean {
+  try {
+    const ctx = canvas.getContext('2d');
+    if (!ctx || canvas.width < 10 || canvas.height < 10) return true;
+    // Sample points inside the bright cream center card & white QR footer;
+    // a properly rendered card has bright cream/white pixels (>= 200 RGB), never uniform dark red.
+    const samplePoints: Array<[number, number]> = [
+      [Math.floor(canvas.width * 0.5), Math.floor(canvas.height * 0.45)],
+      [Math.floor(canvas.width * 0.5), Math.floor(canvas.height * 0.52)],
+      [Math.floor(canvas.width * 0.35), Math.floor(canvas.height * 0.87)],
+      [Math.floor(canvas.width * 0.82), Math.floor(canvas.height * 0.87)],
+    ];
+    for (const [x, y] of samplePoints) {
+      const pixel = ctx.getImageData(x, y, 1, 1).data;
+      if (pixel[1] > 180 && pixel[2] > 170) {
+        return false;
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function wrapTextLines(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number
+): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [''];
+  const lines: string[] = [];
+  let current = words[0];
+  for (let i = 1; i < words.length; i++) {
+    const candidate = `${current} ${words[i]}`;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      current = candidate;
+    } else {
+      lines.push(current);
+      current = words[i];
+    }
+  }
+  lines.push(current);
+  return lines;
+}
+
+interface FallbackCardRenderData {
+  certificateId: string;
+  donorText: string;
+  amountText: string;
+  purposeText: string;
+  formattedDate: string;
+  donationNumber?: string;
+  clubHeading: string;
+  subtitle: string;
+  donorColon: string;
+  amountColon: string;
+  purposeLabel: string;
+  dateLabel: string;
+  scanVerify: string;
+  crestSrc: string;
+}
+
+async function renderThankYouCardToCanvas2D(
+  sourceElement: HTMLElement,
+  data: FallbackCardRenderData
+): Promise<HTMLCanvasElement> {
+  const scale = 2;
+  const w = CARD_WIDTH;
+  const h = CARD_HEIGHT;
+  const canvas = document.createElement('canvas');
+  canvas.width = w * scale;
+  canvas.height = h * scale;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return canvas;
+
+  ctx.scale(scale, scale);
+  const fontStack = '"Noto Sans Ethiopic", system-ui, -apple-system, "Segoe UI", sans-serif';
+
+  // 1. Crimson club gradient background
+  const bgGrad = ctx.createLinearGradient(0, 0, w * 0.3, h);
+  bgGrad.addColorStop(0, '#991B1B');
+  bgGrad.addColorStop(0.55, '#7F1D1D');
+  bgGrad.addColorStop(1, '#5C0A10');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Top & bottom tri-color bars
+  const topBar = ctx.createLinearGradient(0, 0, w, 0);
+  topBar.addColorStop(0, '#DC2626');
+  topBar.addColorStop(0.5, '#D4AF37');
+  topBar.addColorStop(1, '#059669');
+  ctx.fillStyle = topBar;
+  ctx.fillRect(0, 0, w, 8);
+
+  const botBar = ctx.createLinearGradient(0, 0, w, 0);
+  botBar.addColorStop(0, '#059669');
+  botBar.addColorStop(0.5, '#D4AF37');
+  botBar.addColorStop(1, '#DC2626');
+  ctx.fillStyle = botBar;
+  ctx.fillRect(0, h - 8, w, 8);
+
+  // Inner gold border
+  drawRoundedRect(ctx, 22, 22, w - 44, h - 44, 18);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.14)';
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = '#D4AF37';
+  ctx.stroke();
+
+  // 2. Crest + Headings
+  const crestImg = await loadImageElement(data.crestSrc);
+  if (crestImg) {
+    ctx.drawImage(crestImg, (w - 120) / 2, 52, 120, 120);
+  } else {
+    ctx.beginPath();
+    ctx.arc(w / 2, 112, 52, 0, Math.PI * 2);
+    ctx.fillStyle = '#991B1B';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#D4AF37';
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `900 32px ${fontStack}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('HC', w / 2, 114);
+  }
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = '#F5D57A';
+  ctx.font = `900 34px ${fontStack}`;
+  ctx.fillText(data.clubHeading, w / 2, 186, w - 96);
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = `800 25px ${fontStack}`;
+  ctx.fillText(data.subtitle, w / 2, 232, w - 96);
+
+  // 3. Cream Center Card
+  const cardX = 56;
+  const cardY = 296;
+  const cardW = w - 112;
+  const cardH = 420;
+  drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 18);
+  ctx.fillStyle = '#FAF7F0';
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = '#D4AF37';
+  ctx.stroke();
+
+  ctx.fillStyle = '#57534E';
+  ctx.font = `700 22px ${fontStack}`;
+  ctx.fillText(data.donorColon, w / 2, cardY + 28, cardW - 60);
+
+  const donorFontSize = data.donorText.length > 20 ? 34 : 42;
+  ctx.fillStyle = '#111827';
+  ctx.font = `900 ${donorFontSize}px ${fontStack}`;
+  const donorLines = wrapTextLines(ctx, data.donorText, cardW - 64).slice(0, 2);
+  donorLines.forEach((line, idx) => {
+    ctx.fillText(line, w / 2, cardY + 64 + idx * (donorFontSize + 6), cardW - 64);
+  });
+
+  // Divider
+  ctx.fillStyle = '#E5DEC9';
+  ctx.fillRect(cardX + cardW * 0.14, cardY + 178, cardW * 0.72, 2);
+
+  // Gold + Crimson Amount Box
+  const amtW = 360;
+  const amtX = (w - amtW) / 2;
+  const amtY = cardY + 202;
+  const amtH = 114;
+  ctx.save();
+  drawRoundedRect(ctx, amtX, amtY, amtW, amtH, 14);
+  ctx.clip();
+  ctx.fillStyle = '#E8C568';
+  ctx.fillRect(amtX, amtY, amtW, 40);
+  ctx.fillStyle = '#88131B';
+  ctx.fillRect(amtX, amtY + 40, amtW, amtH - 40);
+  ctx.fillStyle = '#B58524';
+  ctx.fillRect(amtX, amtY + 39, amtW, 2);
+  ctx.restore();
+
+  drawRoundedRect(ctx, amtX, amtY, amtW, amtH, 14);
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = '#D4AF37';
+  ctx.stroke();
+
+  ctx.fillStyle = '#1C1917';
+  ctx.font = `800 20px ${fontStack}`;
+  ctx.fillText(data.amountColon, w / 2, amtY + 9, amtW - 24);
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = `900 40px ${fontStack}`;
+  ctx.fillText(data.amountText, w / 2, amtY + 52, amtW - 28);
+
+  // Purpose & Date Row inside Cream Card
+  ctx.fillStyle = '#E5DEC9';
+  ctx.fillRect(cardX + 32, cardY + 344, cardW - 64, 1.5);
+
+  const innerW = cardW - 64;
+  ctx.font = `800 18px ${fontStack}`;
+  const dateDisplay = `${data.dateLabel}: ${data.formattedDate}`;
+  const dateMaxW = innerW * 0.44;
+  const dateActualW = Math.min(ctx.measureText(dateDisplay).width, dateMaxW);
+
+  ctx.textAlign = 'left';
+  ctx.font = `700 18px ${fontStack}`;
+  ctx.fillStyle = '#78716C';
+  const purposePrefix = `${data.purposeLabel}: `;
+  ctx.fillText(purposePrefix, cardX + 32, cardY + 368);
+  const prefixW = ctx.measureText(purposePrefix).width;
+  const purposeMaxW = Math.max(80, innerW - dateActualW - prefixW - 16);
+  ctx.font = `800 18px ${fontStack}`;
+  ctx.fillStyle = '#065F46';
+  ctx.fillText(data.purposeText, cardX + 32 + prefixW, cardY + 368, purposeMaxW);
+
+  ctx.textAlign = 'right';
+  ctx.font = `800 18px ${fontStack}`;
+  ctx.fillStyle = '#111827';
+  ctx.fillText(dateDisplay, cardX + cardW - 32, cardY + 368, dateMaxW);
+
+  // 4. White QR Footer Box
+  const qrBoxX = 56;
+  const qrBoxY = 746;
+  const qrBoxW = w - 112;
+  const qrBoxH = 160;
+  drawRoundedRect(ctx, qrBoxX, qrBoxY, qrBoxW, qrBoxH, 16);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = '#D4AF37';
+  ctx.stroke();
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#065F46';
+  ctx.font = `900 19px ${fontStack}`;
+  ctx.fillText(data.scanVerify, qrBoxX + 24, qrBoxY + 30, qrBoxW - 196);
+
+  ctx.fillStyle = '#991B1B';
+  ctx.font = '900 20px "Courier New", Courier, monospace';
+  ctx.fillText(data.certificateId, qrBoxX + 24, qrBoxY + 66, qrBoxW - 196);
+
+  ctx.fillStyle = '#57534E';
+  ctx.font = `700 15px ${fontStack}`;
+  const subUrl = `halabacitysc.com/verify-certificate${
+    data.donationNumber ? ` • #${data.donationNumber}` : ''
+  }`;
+  ctx.fillText(subUrl, qrBoxX + 24, qrBoxY + 102, qrBoxW - 196);
+
+  // Serialize live QR <svg> cleanly onto the 2D canvas
+  const qrFrameSize = 136;
+  const qrFrameX = qrBoxX + qrBoxW - qrFrameSize - 20;
+  const qrFrameY = qrBoxY + (qrBoxH - qrFrameSize) / 2;
+  drawRoundedRect(ctx, qrFrameX, qrFrameY, qrFrameSize, qrFrameSize, 10);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#111827';
+  ctx.stroke();
+
+  const qrSvg = sourceElement.querySelector('svg[data-qr-code="true"]') || sourceElement.querySelector('svg:last-of-type');
+  if (qrSvg) {
+    try {
+      const svgXml = new XMLSerializer().serializeToString(qrSvg);
+      const svgDataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgXml)}`;
+      const qrImage = await loadImageElement(svgDataUrl);
+      if (qrImage) {
+        ctx.drawImage(qrImage, qrFrameX + 6, qrFrameY + 6, qrFrameSize - 12, qrFrameSize - 12);
+      }
+    } catch {
+      // Fallback handled by printed verification ID & URL
+    }
+  }
+
+  return canvas;
+}
+
+async function captureThankYouCardJpeg(
+  element: HTMLElement,
+  fallbackData: FallbackCardRenderData
+): Promise<string> {
   await waitForCardAssets(element);
 
-  return toJpeg(element, {
-    quality: 0.96,
-    pixelRatio: 2,
-    backgroundColor: '#7F1D1D',
-    cacheBust: false,
-    skipFonts: true,
-    fontEmbedCSS: '',
-    width: CARD_WIDTH,
-    height: CARD_HEIGHT,
-  });
+  try {
+    const domCanvas = await toCanvas(element, {
+      pixelRatio: 2,
+      backgroundColor: '#7F1D1D',
+      cacheBust: false,
+      skipFonts: true,
+      fontEmbedCSS: '',
+      width: CARD_WIDTH,
+      height: CARD_HEIGHT,
+      style: {
+        position: 'relative',
+        left: '0px',
+        top: '0px',
+        margin: '0px',
+        transform: 'none',
+      },
+    });
+
+    if (!isCanvasBlankRed(domCanvas)) {
+      return domCanvas.toDataURL('image/jpeg', 0.96);
+    }
+  } catch {
+    // Fall back to direct Canvas 2D rendering below
+  }
+
+  const fallbackCanvas = await renderThankYouCardToCanvas2D(element, fallbackData);
+  return fallbackCanvas.toDataURL('image/jpeg', 0.96);
 }
 
 export async function downloadDonationThankYouJpeg(
   element: HTMLElement,
-  certificateId: string
+  certificateId: string,
+  fallbackData: FallbackCardRenderData
 ): Promise<void> {
-  const dataUrl = await captureThankYouCardJpeg(element);
+  const dataUrl = await captureThankYouCardJpeg(element, fallbackData);
 
   const byteCharacters = atob(dataUrl.split(',')[1]);
   const byteNumbers = new Array(byteCharacters.length);
@@ -122,6 +457,7 @@ interface SimpleThankYouSheetProps {
   formattedDate: string;
   donationNumber?: string;
   language: string;
+  crestSrc: string;
   logoFailed: boolean;
   onLogoError: () => void;
   copy: {
@@ -147,6 +483,7 @@ const SimpleThankYouSheet: React.FC<SimpleThankYouSheetProps> = ({
   formattedDate,
   donationNumber,
   language,
+  crestSrc,
   logoFailed,
   onLogoError,
   copy,
@@ -228,7 +565,7 @@ const SimpleThankYouSheet: React.FC<SimpleThankYouSheetProps> = ({
           >
             {!logoFailed ? (
               <img
-                src={HALABA_CREST_URL}
+                src={crestSrc}
                 alt="HALABA City FC Official Crest"
                 onError={onLogoError}
                 style={{
@@ -459,6 +796,7 @@ const SimpleThankYouSheet: React.FC<SimpleThankYouSheetProps> = ({
             }}
           >
             <QRCodeSVG
+              data-qr-code="true"
               value={verificationUrl}
               size={128}
               level="M"
@@ -491,11 +829,38 @@ export const DonationCertificate: React.FC<DonationCertificateProps> = ({
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [logoFailed, setLogoFailed] = useState(false);
+  const [crestDataUrl, setCrestDataUrl] = useState<string>(HALABA_CREST_URL);
 
   const resolvedVerificationUrl =
     verificationUrl || buildDonationCertificateUrl(certificateId);
   const resolvedPurpose = (purpose || '').trim() || t.purposeGeneral;
   const formattedDate = formatDisplayDate(donationDate);
+
+  // Pre-inline the club crest as a PNG data URL so JPEG export never drops the logo inside SVG foreignObject
+  useEffect(() => {
+    let active = true;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      if (!active) return;
+      try {
+        const c = document.createElement('canvas');
+        c.width = img.naturalWidth || 260;
+        c.height = img.naturalHeight || 260;
+        const ctx = c.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0);
+          setCrestDataUrl(c.toDataURL('image/png'));
+        }
+      } catch {
+        // Keep HALABA_CREST_URL fallback
+      }
+    };
+    img.src = HALABA_CREST_URL;
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const el = previewContainerRef.current;
@@ -530,12 +895,33 @@ export const DonationCertificate: React.FC<DonationCertificateProps> = ({
     scanVerify: t.certScanVerify,
   };
 
+  const cleanDonorName = (donorName || '').trim();
+  const displayDonor = cleanDonorName || copyPayload.valuedSupporter;
+  const formattedNumber = Number(amount || 0).toLocaleString('en-US');
+  const displayCurrency = language === 'am' ? 'ብር' : currency;
+  const displayAmount = `${formattedNumber} ${displayCurrency}`;
+
   const handleDownloadJpeg = async () => {
     if (!exportSheetRef.current || isDownloadingJpeg) return;
     setIsDownloadingJpeg(true);
     setDownloadError(null);
     try {
-      await downloadDonationThankYouJpeg(exportSheetRef.current, certificateId);
+      await downloadDonationThankYouJpeg(exportSheetRef.current, certificateId, {
+        certificateId,
+        donorText: displayDonor,
+        amountText: displayAmount,
+        purposeText: resolvedPurpose,
+        formattedDate,
+        donationNumber,
+        clubHeading: copyPayload.clubHeading,
+        subtitle: copyPayload.subtitle,
+        donorColon: copyPayload.donorColon,
+        amountColon: copyPayload.amountColon,
+        purposeLabel: copyPayload.purposeLabel,
+        dateLabel: copyPayload.dateLabel,
+        scanVerify: copyPayload.scanVerify,
+        crestSrc: crestDataUrl,
+      });
     } catch (err: any) {
       console.error('Failed to generate thank-you card JPEG:', err);
       setDownloadError(
@@ -602,6 +988,7 @@ export const DonationCertificate: React.FC<DonationCertificateProps> = ({
             formattedDate={formattedDate}
             donationNumber={donationNumber}
             language={language}
+            crestSrc={crestDataUrl}
             logoFailed={logoFailed}
             onLogoError={() => setLogoFailed(true)}
             copy={copyPayload}
@@ -665,10 +1052,11 @@ export const DonationCertificate: React.FC<DonationCertificateProps> = ({
         )}
       </div>
 
-      {/* Offscreen full-resolution surface for JPEG / PDF export & native print */}
+      {/* Offscreen full-resolution container for JPEG export & native print.
+          exportSheetRef sits on the clean unpositioned inner node (not the fixed left:-12000px wrapper)
+          so html-to-image never clones left:-12000px inside the SVG foreignObject viewport. */}
       <div
         id="printable-donation-certificate"
-        ref={exportSheetRef}
         aria-hidden="true"
         style={{
           position: 'fixed',
@@ -680,20 +1068,32 @@ export const DonationCertificate: React.FC<DonationCertificateProps> = ({
           zIndex: -1,
         }}
       >
-        <SimpleThankYouSheet
-          certificateId={certificateId}
-          verificationUrl={resolvedVerificationUrl}
-          donorName={donorName}
-          amount={amount}
-          currency={currency}
-          purpose={resolvedPurpose}
-          formattedDate={formattedDate}
-          donationNumber={donationNumber}
-          language={language}
-          logoFailed={logoFailed}
-          onLogoError={() => setLogoFailed(true)}
-          copy={copyPayload}
-        />
+        <div
+          ref={exportSheetRef}
+          style={{
+            position: 'relative',
+            width: `${CARD_WIDTH}px`,
+            height: `${CARD_HEIGHT}px`,
+            margin: 0,
+            padding: 0,
+          }}
+        >
+          <SimpleThankYouSheet
+            certificateId={certificateId}
+            verificationUrl={resolvedVerificationUrl}
+            donorName={donorName}
+            amount={amount}
+            currency={currency}
+            purpose={resolvedPurpose}
+            formattedDate={formattedDate}
+            donationNumber={donationNumber}
+            language={language}
+            crestSrc={crestDataUrl}
+            logoFailed={logoFailed}
+            onLogoError={() => setLogoFailed(true)}
+            copy={copyPayload}
+          />
+        </div>
       </div>
     </div>
   );
