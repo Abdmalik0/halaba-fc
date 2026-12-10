@@ -552,9 +552,11 @@ select,
     visibility: hidden !important;
   }
 
-  /* Make ONLY the printable membership card and its descendants visible */
+  /* Make ONLY the printable membership card or donation certificate visible */
   #printable-membership-card,
-  #printable-membership-card * {
+  #printable-membership-card *,
+  #printable-donation-certificate,
+  #printable-donation-certificate * {
     visibility: visible !important;
   }
 
@@ -576,8 +578,32 @@ select,
     break-inside: avoid !important;
   }
 
+  /* Print Donation Appreciation Certificate full-bleed landscape A4 */
+  #printable-donation-certificate {
+    page: certificate !important;
+    position: fixed !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 297mm !important;
+    height: 210mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
+    z-index: 999999 !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
   @page {
     size: auto;
     margin: 10mm;
+  }
+
+  @page certificate {
+    size: A4 landscape;
+    margin: 0;
   }
 }

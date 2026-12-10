@@ -241,6 +241,22 @@ export interface DonationRecord {
   createdAt: string;
   status: 'PENDING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
   verifiedAt?: string;
+  certificateId?: string;
+  certificateUrl?: string;
+}
+
+export interface DonationCertificateVerification {
+  success: boolean;
+  valid: boolean;
+  certificateId?: string;
+  clubName?: string;
+  amount?: number;
+  currency?: string;
+  purpose?: string;
+  donationDate?: string;
+  verifiedAt?: string;
+  verificationUrl?: string;
+  error?: string;
 }
 
 export interface MembershipPaymentRecord {

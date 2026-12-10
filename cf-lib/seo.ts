@@ -21,6 +21,7 @@ export type EdgeSeoRoute =
   | 'shop'
   | 'about'
   | 'contact'
+  | 'verify-certificate'
   | 'admin';
 
 export const CANONICAL_ORIGIN = 'https://halabacitysc.com';
@@ -28,7 +29,7 @@ export const DEFAULT_SITE_LOGO = `${CANONICAL_ORIGIN}/pwa-512x512.png`;
 export const DEFAULT_HERO_IMAGE = `${CANONICAL_ORIGIN}/images/halaba_stadium_hero.webp`;
 
 export const PUBLIC_SEO_ROUTES: ReadonlyArray<{
-  route: Exclude<EdgeSeoRoute, 'admin'>;
+  route: Exclude<EdgeSeoRoute, 'admin' | 'verify-certificate'>;
   path: string;
   changefreq: 'daily' | 'weekly' | 'monthly';
   priority: string;
@@ -52,6 +53,7 @@ const KNOWN_PUBLIC_ROUTE_SET = new Set<string>([
   'shop',
   'about',
   'contact',
+  'verify-certificate',
 ]);
 
 export function resolveEdgeRoute(pathname: string): {
@@ -560,7 +562,7 @@ export function buildEdgeSeoOutput(
       : `${CANONICAL_ORIGIN}/${route}`;
 
   const robots =
-    isAdminRoute || !isKnownPublicRoute
+    isAdminRoute || !isKnownPublicRoute || route === 'verify-certificate'
       ? 'noindex, nofollow'
       : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
 
@@ -618,6 +620,12 @@ export function buildEdgeSeoOutput(
       description:
         'Contact HALABA City FC administration, media desk, and Halaba Stadium ticket office in Halaba Kulito, Central Ethiopia.',
       breadcrumb: 'Contact',
+    },
+    'verify-certificate': {
+      title: 'Donation Certificate Verification | HALABA City FC',
+      description:
+        'Verify the authenticity of an official HALABA City FC Donation Appreciation Certificate.',
+      breadcrumb: 'Certificate Verification',
     },
     admin: {
       title: 'Club Admin Portal | HALABA City FC',
@@ -956,7 +964,7 @@ export async function generateDynamicSitemapXml(db: D1Database | null): Promise<
   const snapshot = await loadEdgeClubSnapshot(db, { includeProducts: true });
   const todayIso = new Date().toISOString().slice(0, 10);
 
-  const routeLastMod: Record<Exclude<EdgeSeoRoute, 'admin'>, string> = {
+  const routeLastMod: Record<Exclude<EdgeSeoRoute, 'admin' | 'verify-certificate'>, string> = {
     home:
       [
         snapshot.latestDates.matches,

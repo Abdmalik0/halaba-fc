@@ -17,6 +17,7 @@ export type SeoPageRoute =
   | 'shop'
   | 'about'
   | 'contact'
+  | 'verify-certificate'
   | 'admin';
 
 export const SITE_ORIGIN = 'https://halabacitysc.com';
@@ -34,6 +35,7 @@ const VALID_ROUTE_SET = new Set<string>([
   'shop',
   'about',
   'contact',
+  'verify-certificate',
   'admin',
 ]);
 
@@ -281,6 +283,23 @@ const ROUTE_META: Record<SeoPageRoute, RouteMetaText> = {
       en: 'Contact',
       am: 'ያግኙን',
       om: 'Nu Quunnamaa',
+    },
+  },
+  'verify-certificate': {
+    title: {
+      en: 'Donation Certificate Verification | HALABA City FC',
+      am: 'የልገሳ ምስክር ወረቀት ማረጋገጫ | ሀላባ ከተማ ክለብ',
+      om: 'Mirkaneessa Waraqaa Ragaa Gumaachaa | HALABA City FC',
+    },
+    description: {
+      en: 'Verify the authenticity of an official HALABA City FC Donation Appreciation Certificate.',
+      am: 'የሀላባ ከተማ እግርኳስ ክለብ ይፋዊ የልገሳ ምስክር ወረቀት ትክክለኛነት ያረጋግጡ።',
+      om: 'Dhugummaa Waraqaa Ragaa Galateeffannaa Gumaachaa HALABA City FC mirkaneessaa.',
+    },
+    breadcrumbLabel: {
+      en: 'Certificate Verification',
+      am: 'የምስክር ወረቀት ማረጋገጫ',
+      om: 'Mirkaneessa Ragaa',
     },
   },
   admin: {
@@ -607,7 +626,7 @@ export function applyPageSeoMetadata(params: SeoParams): void {
 
   const canonicalUrl = getCanonicalUrl(page);
   const robotsContent =
-    page === 'admin'
+    page === 'admin' || page === 'verify-certificate'
       ? 'noindex, nofollow'
       : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
 

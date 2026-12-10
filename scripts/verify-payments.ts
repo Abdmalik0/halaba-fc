@@ -20,7 +20,9 @@ import {
 } from '../cf-lib/d1';
 import { clearRateLimitBuckets } from '../cf-lib/rateLimit';
 import {
+  CERTIFICATE_ID_REGEX,
   MEMBERSHIP_TIER_PRICES,
+  ensureDonationCertificateForRow,
   verifyChapaPayment,
 } from '../cf-lib/payments';
 import { onRequestPost as initPaymentPost } from '../functions/api/initialize-payment/index';
@@ -30,6 +32,7 @@ import {
   onRequestPost as verifyPaymentCallbackPost,
 } from '../functions/api/verify-payment/[tx_ref]';
 import { onRequestGet as paymentStatusGet } from '../functions/api/payment-status/[tx_ref]';
+import { onRequestGet as donationCertificateGet } from '../functions/api/donation-certificate/[certificate_id]';
 import { onRequestPost as productsPost } from '../functions/api/products/index';
 import { onRequestPost as matchesPost } from '../functions/api/matches/index';
 import { onRequestGet as shopOrdersGet } from '../functions/api/shop-orders/index';
@@ -43,12 +46,18 @@ class PaymentTestSqliteD1Database implements D1Database {
   constructor(options?: { withProductsTable?: boolean }) {
     this.sqlite = new DatabaseSync(':memory:');
 
-    // Execute non-destructive Stage 1 payment migration SQL directly
+    // Execute non-destructive payment & certificate migration SQL directly
     const migrationSql = fs.readFileSync(
       path.resolve('migrations/0002_payment_transactions.sql'),
       'utf8'
     );
     this.sqlite.exec(migrationSql);
+
+    const certMigrationSql = fs.readFileSync(
+      path.resolve('migrations/0003_donation_certificates.sql'),
+      'utf8'
+    );
+    this.sqlite.exec(certMigrationSql);
 
     // Existing matches table for unauthorized access regression check
     this.sqlite.exec(`
@@ -1462,6 +1471,482 @@ async function runTests() {
         )
       );
       assert.equal(nonAdminOrderPatch.status, 403);
+    });
+
+    // 16. Automatic Donation Appreciation Certificate issued ONLY on verified PAID donations
+    await test('16. Donation certificate issued automatically ONLY for verified PAID donations (never PENDING/FAILED/CANCELLED/SHOP/MEMBERSHIP)', async () => {
+      const db = new PaymentTestSqliteD1Database({ withProductsTable: true });
+      db.sqlite
+        .prepare(
+          `INSERT INTO products (id, name_json, description_json, price, image_url, available_sizes_json, category, in_stock, featured, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          'item-home-jersey-26',
+          JSON.stringify({ en: 'Halaba Home Jersey' }),
+          JSON.stringify({ en: 'Official jersey' }),
+          1499,
+          '/images/halaba-crest-260.webp',
+          JSON.stringify(['M', 'L']),
+          'JERSEY',
+          1,
+          1,
+          '2026-12-01T00:00:00Z',
+          '2026-12-01T00:00:00Z'
+        );
+      let chapaResultStatus = 'success';
+      let chapaAmount = 1500;
+
+      fetchHandler = async (input) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        if (url.includes('/transaction/initialize')) {
+          return new Response(
+            JSON.stringify({
+              status: 'success',
+              data: { checkout_url: 'https://checkout.chapa.co/checkout/payment/cert-test' },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        if (url.includes('/transaction/verify/')) {
+          const tx = url.split('/').pop();
+          return new Response(
+            JSON.stringify({
+              status: chapaResultStatus === 'success' ? 'success' : 'failed',
+              data: {
+                status: chapaResultStatus,
+                tx_ref: tx,
+                amount: chapaAmount,
+                currency: 'ETB',
+                reference: `chapa-cert-${tx}`,
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        return new Response('Unhandled', { status: 404 });
+      };
+
+      const initDonation = async (fullName: string, amount: number, purpose: string) => {
+        const res = await initPaymentPost(
+          makeCtx(
+            new Request('https://halaba-fc.pages.dev/api/initialize-payment', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                type: 'DONATION',
+                amount,
+                fullName,
+                phone: '0911223344',
+                email: 'private.donor@example.com',
+                purpose,
+              }),
+            }),
+            db
+          )
+        );
+        assert.equal(res.status, 200);
+        return (await res.json()) as any;
+      };
+
+      // A. PENDING donation has no certificate
+      const pendingDon = await initDonation('Pending Donor', 750, 'Youth Academy');
+      const certCountBefore = db.sqlite
+        .prepare('SELECT COUNT(*) as cnt FROM donation_certificates WHERE tx_ref = ?')
+        .get(pendingDon.tx_ref) as { cnt: number };
+      assert.equal(certCountBefore.cnt, 0);
+
+      // B. FAILED donation generates no certificate
+      const failedDon = await initDonation('Failed Donor', 900, 'Stadium Improvement');
+      chapaResultStatus = 'failed';
+      chapaAmount = 900;
+      const failedVerify = await verifyPaymentPost(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/verify-payment', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              tx_ref: failedDon.tx_ref,
+              verify_token: failedDon.verify_token,
+            }),
+          }),
+          db
+        )
+      );
+      const failedPayload = (await failedVerify.json()) as any;
+      assert.equal(failedPayload.status, 'FAILED');
+      assert.equal(failedPayload.certificateId, undefined);
+
+      // C. Verified PAID donation automatically generates one certificate
+      const paidDon = await initDonation('Abebe Kebede', 1500, 'Youth Academy Support');
+      chapaResultStatus = 'success';
+      chapaAmount = 1500;
+      const paidVerify = await verifyPaymentPost(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/verify-payment', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              tx_ref: paidDon.tx_ref,
+              verify_token: paidDon.verify_token,
+            }),
+          }),
+          db
+        )
+      );
+      assert.equal(paidVerify.status, 200);
+      const paidPayload = (await paidVerify.json()) as any;
+      assert.equal(paidPayload.verified, true);
+      assert.equal(paidPayload.status, 'PAID');
+      assert.ok(CERTIFICATE_ID_REGEX.test(paidPayload.certificateId || ''));
+      assert.equal(
+        paidPayload.certificateUrl,
+        `https://halabacitysc.com/verify-certificate?id=${encodeURIComponent(paidPayload.certificateId)}`
+      );
+      assert.equal(paidPayload.donation.certificateId, paidPayload.certificateId);
+      assert.equal(paidPayload.donation.certificateUrl, paidPayload.certificateUrl);
+
+      // Admin ledger includes issued certificateId
+      const adminDonRes = await donationsGet(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/donations', {
+            headers: { Authorization: `Bearer ${adminToken}` },
+          }),
+          db
+        )
+      );
+      const adminDonBody = (await adminDonRes.json()) as any;
+      const loggedPaidDon = adminDonBody.donations.find((d: any) => d.tx_ref === paidDon.tx_ref);
+      assert.equal(loggedPaidDon.certificateId, paidPayload.certificateId);
+
+      // D. SHOP_ORDER and MEMBERSHIP never issue donation certificates
+      const paidShop = await (
+        await initPaymentPost(
+          makeCtx(
+            new Request('https://halaba-fc.pages.dev/api/initialize-payment', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                type: 'SHOP_ORDER',
+                itemId: 'item-home-jersey-26',
+                quantity: 1,
+                size: 'L',
+                fullName: 'Shop Fan',
+                phone: '0911223344',
+              }),
+            }),
+            db
+          )
+        )
+      ).json() as any;
+      chapaAmount = 1499;
+      const verifyShopRes = await (
+        await verifyPaymentPost(
+          makeCtx(
+            new Request('https://halaba-fc.pages.dev/api/verify-payment', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                tx_ref: paidShop.tx_ref,
+                verify_token: paidShop.verify_token,
+              }),
+            }),
+            db
+          )
+        )
+      ).json() as any;
+      assert.equal(verifyShopRes.verified, true);
+      assert.equal(verifyShopRes.certificateId, undefined);
+
+      const paidMembership = await (
+        await initPaymentPost(
+          makeCtx(
+            new Request('https://halaba-fc.pages.dev/api/initialize-payment', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                type: 'MEMBERSHIP',
+                tier: 'STANDARD',
+                fullName: 'Member Fan',
+                phone: '0911223344',
+              }),
+            }),
+            db
+          )
+        )
+      ).json() as any;
+      chapaAmount = 500;
+      const verifyMembershipRes = await (
+        await verifyPaymentPost(
+          makeCtx(
+            new Request('https://halaba-fc.pages.dev/api/verify-payment', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                tx_ref: paidMembership.tx_ref,
+                verify_token: paidMembership.verify_token,
+              }),
+            }),
+            db
+          )
+        )
+      ).json() as any;
+      assert.equal(verifyMembershipRes.verified, true);
+      assert.equal(verifyMembershipRes.certificateId, undefined);
+
+      const totalCerts = db.sqlite
+        .prepare('SELECT COUNT(*) as cnt FROM donation_certificates')
+        .get() as { cnt: number };
+      assert.equal(totalCerts.cnt, 1);
+    });
+
+    // 17. Strictly one certificate per verified donation under repeated & concurrent callbacks
+    await test('17. Repeated verification & concurrent calls generate strictly one Donation Certificate', async () => {
+      const db = new PaymentTestSqliteD1Database();
+      let chapaCalls = 0;
+
+      fetchHandler = async (input) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        if (url.includes('/transaction/initialize')) {
+          return new Response(
+            JSON.stringify({
+              status: 'success',
+              data: { checkout_url: 'https://checkout.chapa.co/checkout/payment/idem-cert' },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        if (url.includes('/transaction/verify/')) {
+          chapaCalls++;
+          const tx = url.split('/').pop();
+          return new Response(
+            JSON.stringify({
+              status: 'success',
+              data: {
+                status: 'success',
+                tx_ref: tx,
+                amount: 2500,
+                currency: 'ETB',
+                reference: `chapa-idem-${tx}`,
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        return new Response('Unhandled', { status: 404 });
+      };
+
+      const initRes = await initPaymentPost(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/initialize-payment', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              type: 'DONATION',
+              amount: 2500,
+              fullName: 'Selamawit Tesfaye',
+              phone: '0922334455',
+              purpose: 'First Team Support',
+            }),
+          }),
+          db
+        )
+      );
+      const initPayload = (await initRes.json()) as any;
+
+      const results = await Promise.all([
+        verifyPaymentPost(
+          makeCtx(
+            new Request('https://halaba-fc.pages.dev/api/verify-payment', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                tx_ref: initPayload.tx_ref,
+                verify_token: initPayload.verify_token,
+              }),
+            }),
+            db
+          )
+        ),
+        verifyPaymentCallbackPost(
+          makeCtx(
+            new Request(`https://halaba-fc.pages.dev/api/verify-payment/${initPayload.tx_ref}`, {
+              method: 'POST',
+            }),
+            db,
+            { tx_ref: initPayload.tx_ref }
+          )
+        ),
+        verifyPaymentGet(
+          makeCtx(
+            new Request(`https://halaba-fc.pages.dev/api/verify-payment/${initPayload.tx_ref}`),
+            db,
+            { tx_ref: initPayload.tx_ref }
+          )
+        ),
+      ]);
+
+      const payloads = await Promise.all(results.map((r) => r.json() as Promise<any>));
+      const certIds = new Set(payloads.map((p) => p.certificateId).filter(Boolean));
+      assert.equal(certIds.size, 1);
+      const singleCertId = Array.from(certIds)[0];
+
+      // Also verify direct helper idempotency
+      const txRow = db.sqlite
+        .prepare('SELECT * FROM payment_transactions WHERE tx_ref = ?')
+        .get(initPayload.tx_ref) as any;
+      const ensuredAgain = await ensureDonationCertificateForRow(db, txRow);
+      assert.equal(ensuredAgain?.certificate_id, singleCertId);
+
+      const certRows = db.sqlite
+        .prepare('SELECT COUNT(*) as cnt FROM donation_certificates WHERE tx_ref = ?')
+        .get(initPayload.tx_ref) as { cnt: number };
+      assert.equal(certRows.cnt, 1);
+      assert.ok(chapaCalls >= 1);
+    });
+
+    // 18. Public QR verification endpoint validates real certificates, rejects fakes, and leaks ZERO PII
+    await test('18. Public QR verification endpoint validates genuine certificates, rejects invalid/unpaid IDs, and hides all donor PII & secrets', async () => {
+      const db = new PaymentTestSqliteD1Database();
+      fetchHandler = async (input) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        if (url.includes('/transaction/initialize')) {
+          return new Response(
+            JSON.stringify({
+              status: 'success',
+              data: { checkout_url: 'https://checkout.chapa.co/checkout/payment/qr-verify' },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        if (url.includes('/transaction/verify/')) {
+          const tx = url.split('/').pop();
+          return new Response(
+            JSON.stringify({
+              status: 'success',
+              data: {
+                status: 'success',
+                tx_ref: tx,
+                amount: 1000,
+                currency: 'ETB',
+                reference: `chapa-qr-${tx}`,
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        return new Response('Unhandled', { status: 404 });
+      };
+
+      const initRes = await initPaymentPost(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/initialize-payment', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              type: 'DONATION',
+              amount: 1000,
+              fullName: 'SecretDonor Name',
+              phone: '0988776655',
+              email: 'secret.donor@halaba.test',
+              purpose: 'Stadium & Fan Facility Improvement',
+            }),
+          }),
+          db
+        )
+      );
+      const initPayload = (await initRes.json()) as any;
+      const verifyPayload = (await (
+        await verifyPaymentPost(
+          makeCtx(
+            new Request('https://halaba-fc.pages.dev/api/verify-payment', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                tx_ref: initPayload.tx_ref,
+                verify_token: initPayload.verify_token,
+              }),
+            }),
+            db
+          )
+        )
+      ).json()) as any;
+
+      const certId = verifyPayload.certificateId as string;
+      const certRes = await donationCertificateGet(
+        makeCtx(
+          new Request(`https://halaba-fc.pages.dev/api/donation-certificate/${certId}`),
+          db,
+          { certificate_id: certId }
+        )
+      );
+      assert.equal(certRes.status, 200);
+      const certRaw = await certRes.text();
+      const certJson = JSON.parse(certRaw);
+      assert.equal(certJson.valid, true);
+      assert.equal(certJson.certificateId, certId);
+      assert.equal(certJson.amount, 1000);
+      assert.equal(certJson.currency, 'ETB');
+      assert.equal(certJson.purpose, 'Stadium & Fan Facility Improvement');
+      assert.ok(typeof certJson.donationDate === 'string' && certJson.donationDate.length > 0);
+
+      // Must NEVER leak donor name, phone, email, tx_ref, verify_token, or secrets
+      assert.ok(!certRaw.includes('0988776655'));
+      assert.ok(!certRaw.includes('secret.donor@halaba.test'));
+      assert.ok(!certRaw.includes('SecretDonor'));
+      assert.ok(!certRaw.includes(initPayload.tx_ref));
+      assert.ok(!certRaw.includes(initPayload.verify_token));
+      assert.ok(!certRaw.includes(TEST_CHAPA_SECRET));
+
+      // Reject invalid format (400)
+      const badFormatRes = await donationCertificateGet(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/donation-certificate/INVALID-ID'),
+          db,
+          { certificate_id: 'INVALID-ID' }
+        )
+      );
+      assert.equal(badFormatRes.status, 400);
+
+      // Reject non-existent certificate ID (404)
+      const missingRes = await donationCertificateGet(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/donation-certificate/HCFC-CERT-DEADBEEF0001'),
+          db,
+          { certificate_id: 'HCFC-CERT-DEADBEEF0001' }
+        )
+      );
+      assert.equal(missingRes.status, 404);
+
+      // Reject forged certificate row joined to an UNPAID transaction
+      db.sqlite
+        .prepare(
+          `UPDATE payment_transactions SET status = 'PENDING' WHERE tx_ref = ?`
+        )
+        .run(initPayload.tx_ref);
+      const unpaidCertRes = await donationCertificateGet(
+        makeCtx(
+          new Request(`https://halaba-fc.pages.dev/api/donation-certificate/${certId}`),
+          db,
+          { certificate_id: certId }
+        )
+      );
+      assert.equal(unpaidCertRes.status, 404);
+    });
+
+    // 19. Landscape A4 jsPDF export dependency produces valid PDF document bytes
+    await test('19. jsPDF landscape A4 document generation produces valid PDF output', async () => {
+      const { jsPDF } = await import('jspdf');
+      const pdf = new jsPDF({
+        orientation: 'landscape',
+        unit: 'mm',
+        format: 'a4',
+      });
+      pdf.text('HALABA City FC - Certificate of Appreciation', 20, 20);
+      const out = pdf.output('arraybuffer');
+      const header = Buffer.from(out).subarray(0, 5).toString('utf8');
+      assert.equal(header, '%PDF-');
+      assert.ok(out.byteLength > 500);
     });
 
     console.log('\n-----------------------------------------------------------------');

@@ -23,12 +23,15 @@ import {
 } from './cf-lib/seo';
 import {
   ALLOWED_CURRENCY,
+  CERTIFICATE_ID_REGEX,
   MAX_DONATION_ETB,
   MAX_SHOP_QUANTITY,
   MEMBERSHIP_TIER_PRICES,
   MIN_DONATION_ETB,
   MIN_SHOP_QUANTITY,
   amountsMatch,
+  buildCertificateVerificationUrl,
+  generateDonationCertificateId,
   generateServerTxRef,
   generateVerificationReference,
   isValidChapaCheckoutUrl,
@@ -81,6 +84,7 @@ interface PendingTransaction {
   status: 'PENDING' | 'PAID' | 'FAILED' | 'CANCELLED';
   fulfillmentStatus?: 'DELIVERED';
   referenceNumber?: string;
+  certificateId?: string;
   paymentMethod?: string;
   createdAt: string;
   updatedAt: string;
@@ -759,6 +763,10 @@ async function startServer() {
 
     const formatVerifiedPayload = (tx: PendingTransaction, alreadyVerified: boolean) => {
       const type = tx.type;
+      const certificateUrl =
+        type === 'DONATION' && tx.certificateId
+          ? buildCertificateVerificationUrl(tx.certificateId)
+          : undefined;
       const base = {
         success: true,
         verified: true,
@@ -772,6 +780,9 @@ async function startServer() {
         expectedAmount: Number(tx.amount),
         currency: ALLOWED_CURRENCY,
         ...(type === 'MEMBERSHIP' ? { tier: tx.tier } : {}),
+        ...(type === 'DONATION' && tx.certificateId
+          ? { certificateId: tx.certificateId, certificateUrl }
+          : {}),
         verifiedAt: tx.verifiedAt,
       };
       if (!includeFullDetails) {
@@ -811,6 +822,7 @@ async function startServer() {
                 status: 'COMPLETED',
                 tx_ref: tx.tx_ref,
                 verifiedAt: tx.verifiedAt,
+                ...(tx.certificateId ? { certificateId: tx.certificateId, certificateUrl } : {}),
               }
             : undefined,
         member:
@@ -927,6 +939,9 @@ async function startServer() {
 
           transaction.status = 'PAID';
           transaction.referenceNumber = generateVerificationReference(transaction.type);
+          if (transaction.type === 'DONATION' && !transaction.certificateId) {
+            transaction.certificateId = generateDonationCertificateId();
+          }
           transaction.verifiedAt = new Date().toISOString();
           transaction.updatedAt = transaction.verifiedAt;
           transaction.chapaData = verifyJson.data;
@@ -1018,9 +1033,19 @@ async function startServer() {
     }
 
     const refNumber = generateVerificationReference(transaction.type);
+    const certificateId =
+      transaction.type === 'DONATION'
+        ? transaction.certificateId || generateDonationCertificateId()
+        : undefined;
+    const certificateUrl = certificateId
+      ? buildCertificateVerificationUrl(certificateId)
+      : undefined;
     const now = new Date().toISOString();
     transaction.status = 'PAID';
     transaction.referenceNumber = refNumber;
+    if (certificateId) {
+      transaction.certificateId = certificateId;
+    }
     transaction.paymentMethod = typeof method === 'string' && method.trim() ? method.trim() : 'Telebirr';
     transaction.verifiedAt = now;
     transaction.updatedAt = now;
@@ -1038,6 +1063,7 @@ async function startServer() {
       expectedAmount: Number(transaction.amount),
       currency: ALLOWED_CURRENCY,
       tier: transaction.tier,
+      ...(certificateId ? { certificateId, certificateUrl } : {}),
       verifiedAt: transaction.verifiedAt,
       order:
         transaction.type === 'SHOP_ORDER'
@@ -1071,6 +1097,7 @@ async function startServer() {
               status: 'COMPLETED',
               tx_ref: transaction.tx_ref,
               verifiedAt: transaction.verifiedAt,
+              ...(certificateId ? { certificateId, certificateUrl } : {}),
             }
           : undefined,
       member:
@@ -1230,11 +1257,68 @@ async function startServer() {
           tx_ref: tx.tx_ref,
           createdAt: tx.createdAt,
           verifiedAt: tx.verifiedAt,
+          ...(tx.status === 'PAID' && tx.certificateId
+            ? {
+                certificateId: tx.certificateId,
+                certificateUrl: buildCertificateVerificationUrl(tx.certificateId),
+              }
+            : {}),
         });
       }
     });
     donations.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
     return res.json({ success: true, count: donations.length, donations });
+  });
+
+  /**
+   * GET /api/donation-certificate/:certificate_id (Public non-PII verification)
+   */
+  app.get('/api/donation-certificate/:certificate_id', paymentRateLimit, (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const rawId = Array.isArray(req.params.certificate_id)
+      ? req.params.certificate_id[0]
+      : req.params.certificate_id;
+    const certId = typeof rawId === 'string' ? rawId.trim().toUpperCase() : '';
+    if (!certId || !CERTIFICATE_ID_REGEX.test(certId)) {
+      return res.status(400).json({
+        success: false,
+        valid: false,
+        error: 'Invalid certificate ID format.',
+      });
+    }
+
+    let matched: PendingTransaction | undefined;
+    pendingTransactions.forEach((tx) => {
+      if (
+        tx.type === 'DONATION' &&
+        tx.status === 'PAID' &&
+        tx.certificateId &&
+        tx.certificateId.toUpperCase() === certId
+      ) {
+        matched = tx;
+      }
+    });
+
+    if (!matched) {
+      return res.status(404).json({
+        success: false,
+        valid: false,
+        error: 'Certificate not found or associated donation is not verified.',
+      });
+    }
+
+    return res.json({
+      success: true,
+      valid: true,
+      certificateId: matched.certificateId,
+      clubName: 'HALABA City FC',
+      amount: Number(matched.amount),
+      currency: ALLOWED_CURRENCY,
+      purpose: matched.donationDetails?.purpose || 'General Club Support',
+      donationDate: matched.verifiedAt || matched.createdAt,
+      verifiedAt: matched.verifiedAt || matched.createdAt,
+      verificationUrl: buildCertificateVerificationUrl(matched.certificateId!),
+    });
   });
 
   /**
@@ -1567,6 +1651,14 @@ async function startServer() {
     await Promise.allSettled([
       vite.warmupRequest('/src/main.tsx'),
       vite.warmupRequest('/src/firebase.ts'),
+      vite.warmupRequest('/src/pages/AboutPage.tsx'),
+      vite.warmupRequest('/src/pages/FixturesPage.tsx'),
+      vite.warmupRequest('/src/pages/StandingsPage.tsx'),
+      vite.warmupRequest('/src/pages/NewsPage.tsx'),
+      vite.warmupRequest('/src/pages/ShopPage.tsx'),
+      vite.warmupRequest('/src/pages/ContactPage.tsx'),
+      vite.warmupRequest('/src/pages/MembershipPage.tsx'),
+      vite.warmupRequest('/src/pages/CertificateVerifyPage.tsx'),
     ]);
     app.use(vite.middlewares);
   }

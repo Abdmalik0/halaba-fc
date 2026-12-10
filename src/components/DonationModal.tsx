@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useClub } from '../context/ClubContext';
-import { HalabaCrest } from './HalabaCrest';
+import { DonationCertificate } from './DonationCertificate';
 import {
   Heart,
   X,
@@ -18,7 +18,14 @@ import {
 } from '../utils/paymentSession';
 
 export const DonationModal: React.FC = () => {
-  const { t, language, isDonationModalOpen, closeDonationModal, recordDonation } = useClub();
+  const {
+    t,
+    language,
+    isDonationModalOpen,
+    closeDonationModal,
+    recordDonation,
+    setCurrentPage,
+  } = useClub();
 
   const presetAmounts = [100, 500, 1000, 2500];
   const [selectedPreset, setSelectedPreset] = useState<number>(500);
@@ -40,6 +47,8 @@ export const DonationModal: React.FC = () => {
     fullName: string;
     purpose: string;
     date: string;
+    certificateId?: string;
+    certificateUrl?: string;
   } | null>(null);
 
   // Sandbox fallback modal state for local dev without CHAPA_SECRET_KEY
@@ -185,6 +194,8 @@ export const DonationModal: React.FC = () => {
         createdAt: new Date().toISOString(),
         status: 'COMPLETED',
         verifiedAt: data.donation.verifiedAt,
+        certificateId: data.donation.certificateId || data.certificateId,
+        certificateUrl: data.donation.certificateUrl || data.certificateUrl,
       });
 
       markVerifiedTxProcessed(sandboxTx.txRef);
@@ -195,7 +206,9 @@ export const DonationModal: React.FC = () => {
         amount: data.donation.amount,
         fullName: data.donation.fullName,
         purpose: data.donation.purpose,
-        date: new Date().toLocaleDateString(),
+        date: data.donation.verifiedAt || new Date().toISOString(),
+        certificateId: data.donation.certificateId || data.certificateId,
+        certificateUrl: data.donation.certificateUrl || data.certificateUrl,
       });
       setSandboxTx(null);
     } catch (err: any) {
@@ -214,9 +227,13 @@ export const DonationModal: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in overflow-y-auto">
-      <div className="relative w-full max-w-xl bg-neutral-900 border border-neutral-700 rounded-3xl shadow-2xl overflow-hidden my-6">
+      <div
+        className={`relative w-full ${
+          verifiedDonation?.certificateId ? 'max-w-3xl' : 'max-w-xl'
+        } bg-neutral-900 border border-neutral-700 rounded-3xl shadow-2xl overflow-hidden my-6`}
+      >
         {/* Header */}
-        <div className="p-6 bg-gradient-to-r from-emerald-950 via-neutral-900 to-red-950 border-b border-neutral-800 flex items-center justify-between">
+        <div className="no-print p-6 bg-gradient-to-r from-emerald-950 via-neutral-900 to-red-950 border-b border-neutral-800 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-2xl bg-emerald-600/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center">
               <Heart className="w-6 h-6 fill-emerald-400" />
@@ -243,39 +260,66 @@ export const DonationModal: React.FC = () => {
         <div className="p-6 sm:p-8 space-y-6">
           {/* Success Screen */}
           {verifiedDonation ? (
-            <div className="text-center py-6 space-y-4">
-              <div className="w-16 h-16 rounded-full bg-emerald-950 border border-emerald-500/50 text-emerald-400 mx-auto flex items-center justify-center">
-                <CheckCircle2 className="w-10 h-10" />
-              </div>
-              <h4 className="font-sports font-black text-2xl sm:text-3xl text-white uppercase tracking-wider">
-                {t.donationSuccessTitle}
-              </h4>
-              <p className="text-xs sm:text-sm text-neutral-300 max-w-md mx-auto">
-                {t.donationSuccessMsg}
-              </p>
+            <div className="text-center py-2 space-y-5">
+              <div className="no-print space-y-3">
+                <div className="w-16 h-16 rounded-full bg-emerald-950 border border-emerald-500/50 text-emerald-400 mx-auto flex items-center justify-center">
+                  <CheckCircle2 className="w-10 h-10" />
+                </div>
+                <h4 className="font-sports font-black text-2xl sm:text-3xl text-white uppercase tracking-wider">
+                  {t.donationSuccessTitle}
+                </h4>
+                <p className="text-xs sm:text-sm text-neutral-300 max-w-md mx-auto">
+                  {t.donationSuccessMsg}
+                </p>
 
-              <div className="p-4 rounded-2xl bg-neutral-950 border border-neutral-800 max-w-sm mx-auto text-left text-xs space-y-2">
-                <div className="flex justify-between border-b border-neutral-800 pb-2">
-                  <span className="text-neutral-400">{language === 'am' ? 'የልገሳ ቁጥር' : 'Receipt No.'}</span>
-                  <span className="font-mono font-bold text-amber-400">{verifiedDonation.donationNumber}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-neutral-400">{language === 'am' ? 'ለጋሽ' : 'Donor'}</span>
-                  <span className="font-semibold text-white">{verifiedDonation.fullName}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-neutral-400">{t.donationPurposeLabel}</span>
-                  <span className="text-neutral-300">{verifiedDonation.purpose}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-neutral-400">{language === 'am' ? 'የተለገሰ መጠን' : 'Amount Contributed'}</span>
-                  <span className="font-bold text-emerald-400 text-sm">{verifiedDonation.amount.toLocaleString()} {t.etbCurrency}</span>
+                <div className="p-4 rounded-2xl bg-neutral-950 border border-neutral-800 max-w-sm mx-auto text-left text-xs space-y-2">
+                  <div className="flex justify-between border-b border-neutral-800 pb-2">
+                    <span className="text-neutral-400">{language === 'am' ? 'የልገሳ ቁጥር' : 'Receipt No.'}</span>
+                    <span className="font-mono font-bold text-amber-400">{verifiedDonation.donationNumber}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-neutral-400">{language === 'am' ? 'ለጋሽ' : 'Donor'}</span>
+                    <span className="font-semibold text-white">{verifiedDonation.fullName}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-neutral-400">{t.donationPurposeLabel}</span>
+                    <span className="text-neutral-300">{verifiedDonation.purpose}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-neutral-400">{language === 'am' ? 'የተለገሰ መጠን' : 'Amount Contributed'}</span>
+                    <span className="font-bold text-emerald-400 text-sm">{verifiedDonation.amount.toLocaleString()} {t.etbCurrency}</span>
+                  </div>
                 </div>
               </div>
+
+              {verifiedDonation.certificateId && (
+                <div className="pt-3 border-t border-neutral-800">
+                  <DonationCertificate
+                    certificateId={verifiedDonation.certificateId}
+                    verificationUrl={verifiedDonation.certificateUrl}
+                    donorName={verifiedDonation.fullName}
+                    amount={verifiedDonation.amount}
+                    purpose={verifiedDonation.purpose}
+                    donationDate={verifiedDonation.date}
+                    donationNumber={verifiedDonation.donationNumber}
+                    onOpenVerifyPage={(certId) => {
+                      closeDonationModal();
+                      if (typeof window !== 'undefined') {
+                        window.history.pushState(
+                          {},
+                          document.title,
+                          `/verify-certificate?id=${encodeURIComponent(certId)}`
+                        );
+                      }
+                      setCurrentPage('verify-certificate');
+                    }}
+                  />
+                </div>
+              )}
 
               <button
                 onClick={closeDonationModal}
-                className="mt-4 px-8 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-sports font-bold uppercase tracking-wider text-xs shadow-xl transition-all"
+                className="no-print mt-2 px-8 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-sports font-bold uppercase tracking-wider text-xs shadow-xl transition-all"
               >
                 {language === 'am' ? 'ጨርስ' : 'Done'}
               </button>

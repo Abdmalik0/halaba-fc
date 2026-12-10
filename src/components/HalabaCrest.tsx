@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 
-const HALABA_CREST_URL = './images/halaba-crest-260.webp';
+export const HALABA_CREST_URL =
+  typeof window !== 'undefined' && window.location.pathname.startsWith('/halaba-fc')
+    ? './images/halaba-crest-260.webp'
+    : '/images/halaba-crest-260.webp';
 
 interface HalabaCrestProps {
   className?: string;

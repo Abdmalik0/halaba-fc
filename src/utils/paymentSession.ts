@@ -1,5 +1,5 @@
 import { apiFetchJson } from './api';
-import { Language, MembershipTier } from '../types';
+import { DonationCertificateVerification, Language, MembershipTier } from '../types';
 
 export type PaymentFlowType = 'SHOP_ORDER' | 'DONATION' | 'MEMBERSHIP';
 
@@ -59,6 +59,8 @@ export interface VerifyPaymentResponse {
   expectedAmount?: number;
   currency?: string;
   tier?: string;
+  certificateId?: string;
+  certificateUrl?: string;
   verifiedAt?: string;
   message?: string;
   error?: string;
@@ -89,6 +91,8 @@ export interface VerifyPaymentResponse {
     status: 'COMPLETED';
     tx_ref: string;
     verifiedAt?: string;
+    certificateId?: string;
+    certificateUrl?: string;
   };
   member?: {
     fullName: string;
@@ -233,6 +237,38 @@ export async function initializeBackendPayment(
   }
 
   return res.data;
+}
+
+export function buildDonationCertificateUrl(certificateId: string): string {
+  return `https://halabacitysc.com/verify-certificate?id=${encodeURIComponent(certificateId)}`;
+}
+
+export async function verifyDonationCertificate(
+  certificateId: string
+): Promise<DonationCertificateVerification> {
+  const cleanId = certificateId.trim();
+  if (!cleanId) {
+    return {
+      success: false,
+      valid: false,
+      error: 'Certificate ID is required.',
+    };
+  }
+
+  const res = await apiFetchJson<DonationCertificateVerification>(
+    `/api/donation-certificate/${encodeURIComponent(cleanId)}`,
+    { method: 'GET' }
+  );
+
+  if (res.data) {
+    return res.data;
+  }
+
+  return {
+    success: false,
+    valid: false,
+    error: res.error || 'Certificate could not be verified.',
+  };
 }
 
 export async function verifyBackendPayment(

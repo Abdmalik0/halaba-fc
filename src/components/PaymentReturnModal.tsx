@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { DonationRecord, Language, ShopOrder } from '../types';
 import { PaymentFlowType } from '../utils/paymentSession';
+import { DonationCertificate } from './DonationCertificate';
 import { HalabaCrest } from './HalabaCrest';
 
 export interface PaymentReturnModalState {
@@ -31,6 +32,7 @@ interface PaymentReturnModalProps {
   onRecheck: (txRef: string) => void;
   onClose: () => void;
   onRetryShopOrDonation?: () => void;
+  onOpenVerifyPage?: (certificateId: string) => void;
 }
 
 export const PaymentReturnModal: React.FC<PaymentReturnModalProps> = ({
@@ -40,17 +42,24 @@ export const PaymentReturnModal: React.FC<PaymentReturnModalProps> = ({
   onRecheck,
   onClose,
   onRetryShopOrDonation,
+  onOpenVerifyPage,
 }) => {
   const isDonation = state.paymentType === 'DONATION';
   const isShop = state.paymentType === 'SHOP_ORDER';
+  const hasCertificate =
+    state.status === 'PAID' && isDonation && Boolean(state.donation?.certificateId);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-      <div className="bg-neutral-900 border border-neutral-800 rounded-3xl max-w-md w-full p-6 shadow-2xl relative animate-in fade-in zoom-in-95">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
+      <div
+        className={`bg-neutral-900 border border-neutral-800 rounded-3xl ${
+          hasCertificate ? 'max-w-3xl' : 'max-w-md'
+        } w-full p-6 shadow-2xl relative animate-in fade-in zoom-in-95 my-6`}
+      >
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 p-1.5 rounded-lg bg-neutral-800 text-neutral-400 hover:text-white transition-colors cursor-pointer"
+          className="no-print absolute top-4 right-4 p-1.5 rounded-lg bg-neutral-800 text-neutral-400 hover:text-white transition-colors cursor-pointer"
           aria-label="Close payment result"
         >
           <X className="w-5 h-5" />
@@ -77,7 +86,7 @@ export const PaymentReturnModal: React.FC<PaymentReturnModalProps> = ({
 
         {state.status === 'PAID' && (
           <div className="space-y-5 pt-2">
-            <div className="text-center space-y-2">
+            <div className="no-print text-center space-y-2">
               <div className="w-16 h-16 rounded-full bg-emerald-950 border border-emerald-600 text-emerald-400 flex items-center justify-center mx-auto shadow-lg shadow-emerald-950/60">
                 <CheckCircle2 className="w-9 h-9" />
               </div>
@@ -107,7 +116,7 @@ export const PaymentReturnModal: React.FC<PaymentReturnModalProps> = ({
               </p>
             </div>
 
-            <div className="p-4 rounded-2xl bg-neutral-950 border border-neutral-800 space-y-2.5 text-xs">
+            <div className="no-print p-4 rounded-2xl bg-neutral-950 border border-neutral-800 space-y-2.5 text-xs">
               <div className="flex items-center justify-between pb-2 border-b border-neutral-800/80">
                 <span className="text-neutral-400 flex items-center gap-1.5">
                   {isDonation ? (
@@ -163,10 +172,28 @@ export const PaymentReturnModal: React.FC<PaymentReturnModalProps> = ({
               </div>
             </div>
 
+            {hasCertificate && state.donation?.certificateId && (
+              <div className="pt-2 border-t border-neutral-800">
+                <DonationCertificate
+                  certificateId={state.donation.certificateId}
+                  verificationUrl={state.donation.certificateUrl}
+                  donorName={state.donation.fullName}
+                  amount={state.donation.amount}
+                  purpose={state.donation.purpose}
+                  donationDate={state.donation.verifiedAt || state.donation.createdAt}
+                  donationNumber={state.donation.donationNumber}
+                  onOpenVerifyPage={(certId) => {
+                    onClose();
+                    onOpenVerifyPage?.(certId);
+                  }}
+                />
+              </div>
+            )}
+
             <button
               type="button"
               onClick={onClose}
-              className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-sports font-bold text-sm uppercase tracking-wider transition-colors cursor-pointer"
+              className="no-print w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-sports font-bold text-sm uppercase tracking-wider transition-colors cursor-pointer"
             >
               {language === 'am' ? 'ጨርስ' : 'Done'}
             </button>

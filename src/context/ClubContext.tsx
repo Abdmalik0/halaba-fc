@@ -49,7 +49,7 @@ import {
   shouldUseCleanPaths,
 } from '../utils/seo';
 
-export type PageRoute = 'home' | 'fixtures' | 'standings' | 'news' | 'membership' | 'shop' | 'about' | 'contact' | 'admin';
+export type PageRoute = 'home' | 'fixtures' | 'standings' | 'news' | 'membership' | 'shop' | 'about' | 'contact' | 'verify-certificate' | 'admin';
 export type StandingsUpdateMode = 'automatic' | 'manual';
 
 export interface StandingsHistoryEntry {
@@ -624,7 +624,7 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   // Routing (Supports both clean SEO paths like /standings and hash routing for WebViews/PWAs)
-  const validPages: PageRoute[] = ['home', 'fixtures', 'standings', 'news', 'membership', 'shop', 'about', 'contact', 'admin'];
+  const validPages: PageRoute[] = ['home', 'fixtures', 'standings', 'news', 'membership', 'shop', 'about', 'contact', 'verify-certificate', 'admin'];
 
   const resolvePageFromLocation = (): PageRoute => {
     if (typeof window === 'undefined') return 'home';
@@ -634,6 +634,10 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     const cleanPath = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase() as PageRoute;
     if (validPages.includes(cleanPath)) return cleanPath;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('verify_cert') || params.get('certificate_id')) {
+      return 'verify-certificate';
+    }
     return 'home';
   };
 

@@ -51,9 +51,25 @@ const PRODUCT_CANDIDATE_TABLES = [
 ] as const;
 
 const DEFAULT_FIREBASE_PROJECT_ID = 'halabafc';
+const CANONICAL_SITE_ORIGIN = 'https://halabacitysc.com';
 const CHAPA_INITIALIZE_URL = 'https://api.chapa.co/v1/transaction/initialize';
 const CHAPA_VERIFY_BASE_URL = 'https://api.chapa.co/v1/transaction/verify';
 const TX_REF_REGEX = /^[a-zA-Z0-9_-]{8,100}$/;
+export const CERTIFICATE_ID_REGEX = /^HCFC-CERT-[A-Z0-9]{8,24}$/i;
+
+export interface DonationCertificateRow {
+  id: string;
+  certificate_id: string;
+  tx_ref: string;
+  payment_transaction_id: string;
+  reference_number: string | null;
+  donor_name: string | null;
+  amount: number;
+  currency: string;
+  purpose: string | null;
+  donation_date: string;
+  created_at: string;
+}
 
 const ALLOWED_BASE_HOSTS: RegExp[] = [
   /^(?:www\.)?halabacitysc\.com$/i,
@@ -225,6 +241,19 @@ export function generateVerificationReference(paymentType: PaymentType): string 
     return `HCFC-DON-${token}`;
   }
   return `HCFC-2026-M${token}`;
+}
+
+export function generateDonationCertificateId(): string {
+  const bytes = new Uint8Array(6);
+  crypto.getRandomValues(bytes);
+  const token = Array.from(bytes, (b) => b.toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase();
+  return `HCFC-CERT-${token}`;
+}
+
+export function buildCertificateVerificationUrl(certificateId: string): string {
+  return `${CANONICAL_SITE_ORIGIN}/verify-certificate?id=${encodeURIComponent(certificateId)}`;
 }
 
 export async function sha256Hex(value: string): Promise<string> {
@@ -826,7 +855,170 @@ export async function initializeChapaPayment(
   };
 }
 
-function formatReceiptDetails(row: PaymentTransactionRow) {
+function isMissingCertificateTableError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message.toLowerCase() : String(err || '').toLowerCase();
+  return msg.includes('no such table') && msg.includes('donation_certificates');
+}
+
+export async function ensureDonationCertificateForRow(
+  db: D1Database,
+  row: PaymentTransactionRow
+): Promise<DonationCertificateRow | null> {
+  if (row.payment_type !== 'DONATION' || row.status !== 'PAID') {
+    return null;
+  }
+
+  try {
+    const existing = await db
+      .prepare('SELECT * FROM donation_certificates WHERE tx_ref = ? LIMIT 1')
+      .bind(row.tx_ref)
+      .first<DonationCertificateRow>();
+
+    if (existing) {
+      return existing;
+    }
+
+    const metadata = safeJsonParse<Record<string, unknown>>(row.metadata_json, {});
+    const purpose =
+      row.purpose ||
+      (typeof metadata.purpose === 'string' && metadata.purpose
+        ? metadata.purpose
+        : 'General Club Support');
+    const amount = Number(row.paid_amount ?? row.expected_amount) || row.expected_amount;
+    const donationDate = row.verified_at || row.updated_at || nowIso();
+    const createdAt = nowIso();
+    const certRowId = crypto.randomUUID();
+    const certificateId = generateDonationCertificateId();
+
+    await db
+      .prepare(
+        `INSERT INTO donation_certificates (
+          id, certificate_id, tx_ref, payment_transaction_id, reference_number,
+          donor_name, amount, currency, purpose, donation_date, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'ETB', ?, ?, ?)
+        ON CONFLICT(tx_ref) DO NOTHING`
+      )
+      .bind(
+        certRowId,
+        certificateId,
+        row.tx_ref,
+        row.id,
+        row.reference_number,
+        row.customer_name || null,
+        amount,
+        purpose,
+        donationDate,
+        createdAt
+      )
+      .run();
+
+    const persisted = await db
+      .prepare('SELECT * FROM donation_certificates WHERE tx_ref = ? LIMIT 1')
+      .bind(row.tx_ref)
+      .first<DonationCertificateRow>();
+
+    return persisted || null;
+  } catch (err) {
+    if (isMissingCertificateTableError(err)) {
+      return null;
+    }
+    throw err;
+  }
+}
+
+export async function verifyDonationCertificateById(
+  db: D1Database,
+  certificateIdRaw: string
+): Promise<VerifyPaymentResult> {
+  const certificateId = typeof certificateIdRaw === 'string' ? certificateIdRaw.trim().toUpperCase() : '';
+  if (!certificateId || !CERTIFICATE_ID_REGEX.test(certificateId)) {
+    throw new PaymentHttpError(400, 'Invalid certificate ID format.');
+  }
+
+  let row: {
+    certificate_id: string;
+    amount: number;
+    currency: string;
+    purpose: string | null;
+    donation_date: string;
+    paid_amount: number | null;
+    verified_at: string | null;
+  } | null = null;
+
+  try {
+    row = await db
+      .prepare(
+        `SELECT
+           dc.certificate_id,
+           dc.amount,
+           dc.currency,
+           dc.purpose,
+           dc.donation_date,
+           pt.paid_amount,
+           pt.verified_at
+         FROM donation_certificates dc
+         INNER JOIN payment_transactions pt
+           ON pt.tx_ref = dc.tx_ref AND pt.id = dc.payment_transaction_id
+         WHERE UPPER(dc.certificate_id) = ?
+           AND pt.payment_type = 'DONATION'
+           AND pt.status = 'PAID'
+         LIMIT 1`
+      )
+      .bind(certificateId)
+      .first<{
+        certificate_id: string;
+        amount: number;
+        currency: string;
+        purpose: string | null;
+        donation_date: string;
+        paid_amount: number | null;
+        verified_at: string | null;
+      }>();
+  } catch (err) {
+    if (isMissingCertificateTableError(err)) {
+      throw new PaymentHttpError(
+        503,
+        'Certificate verification storage is not initialized yet.'
+      );
+    }
+    throw err;
+  }
+
+  if (!row) {
+    return {
+      status: 404,
+      payload: {
+        success: false,
+        valid: false,
+        error: 'Certificate not found or associated donation is not verified.',
+      },
+    };
+  }
+
+  const verifiedAmount = Number(row.paid_amount ?? row.amount) || 0;
+  const donationDate = row.verified_at || row.donation_date;
+
+  return {
+    status: 200,
+    payload: {
+      success: true,
+      valid: true,
+      certificateId: row.certificate_id,
+      clubName: 'HALABA City FC',
+      amount: verifiedAmount,
+      currency: ALLOWED_CURRENCY,
+      purpose: row.purpose || 'General Club Support',
+      donationDate,
+      verifiedAt: donationDate,
+      verificationUrl: buildCertificateVerificationUrl(row.certificate_id),
+    },
+  };
+}
+
+function formatReceiptDetails(
+  row: PaymentTransactionRow,
+  certificate?: DonationCertificateRow | null
+) {
   const metadata = safeJsonParse<Record<string, unknown>>(row.metadata_json, {});
   if (row.payment_type === 'SHOP_ORDER') {
     return {
@@ -850,6 +1042,7 @@ function formatReceiptDetails(row: PaymentTransactionRow) {
     };
   }
   if (row.payment_type === 'DONATION') {
+    const certificateId = certificate?.certificate_id;
     return {
       donation: {
         donationNumber: row.reference_number,
@@ -861,6 +1054,12 @@ function formatReceiptDetails(row: PaymentTransactionRow) {
         status: 'COMPLETED',
         tx_ref: row.tx_ref,
         verifiedAt: row.verified_at,
+        ...(certificateId
+          ? {
+              certificateId,
+              certificateUrl: buildCertificateVerificationUrl(certificateId),
+            }
+          : {}),
       },
     };
   }
@@ -886,7 +1085,8 @@ function formatReceiptDetails(row: PaymentTransactionRow) {
 function buildVerifiedResponsePayload(
   row: PaymentTransactionRow,
   includeFullDetails: boolean,
-  alreadyVerified: boolean
+  alreadyVerified: boolean,
+  certificate?: DonationCertificateRow | null
 ): Record<string, unknown> {
   return {
     success: true,
@@ -901,8 +1101,14 @@ function buildVerifiedResponsePayload(
     expectedAmount: row.expected_amount,
     currency: row.currency,
     ...(row.membership_tier ? { tier: row.membership_tier } : {}),
+    ...(certificate
+      ? {
+          certificateId: certificate.certificate_id,
+          certificateUrl: buildCertificateVerificationUrl(certificate.certificate_id),
+        }
+      : {}),
     verifiedAt: row.verified_at,
-    ...(includeFullDetails ? formatReceiptDetails(row) : {}),
+    ...(includeFullDetails ? formatReceiptDetails(row, certificate) : {}),
   };
 }
 
@@ -968,9 +1174,13 @@ export async function verifyChapaPayment(
 
   // Idempotent return if already durably verified as PAID
   if (existing.status === 'PAID' && existing.reference_number) {
+    const certificate =
+      existing.payment_type === 'DONATION'
+        ? await ensureDonationCertificateForRow(db, existing)
+        : null;
     return {
       status: 200,
-      payload: buildVerifiedResponsePayload(existing, includeFullDetails, true),
+      payload: buildVerifiedResponsePayload(existing, includeFullDetails, true, certificate),
     };
   }
 
@@ -1202,10 +1412,15 @@ export async function verifyChapaPayment(
     throw new PaymentHttpError(500, 'Failed to persist verified payment state.');
   }
 
+  const certificate =
+    updatedRow.payment_type === 'DONATION'
+      ? await ensureDonationCertificateForRow(db, updatedRow)
+      : null;
+
   const wonTransition = Number(updateResult.meta?.changes ?? 0) === 1;
   return {
     status: 200,
-    payload: buildVerifiedResponsePayload(updatedRow, includeFullDetails, !wonTransition),
+    payload: buildVerifiedResponsePayload(updatedRow, includeFullDetails, !wonTransition, certificate),
   };
 }
 
@@ -1415,6 +1630,22 @@ export async function listAdminDonations(db: D1Database) {
     )
     .all<PaymentTransactionRow>();
 
+  const certByTxRef = new Map<string, string>();
+  try {
+    const certRes = await db
+      .prepare('SELECT tx_ref, certificate_id FROM donation_certificates LIMIT 500')
+      .all<{ tx_ref: string; certificate_id: string }>();
+    for (const c of certRes.results || []) {
+      if (c.tx_ref && c.certificate_id) {
+        certByTxRef.set(c.tx_ref, c.certificate_id);
+      }
+    }
+  } catch (err) {
+    if (!isMissingCertificateTableError(err)) {
+      throw err;
+    }
+  }
+
   const donations = (res.results || []).map((row) => {
     const metadata = safeJsonParse<Record<string, unknown>>(row.metadata_json, {});
     const status: 'PENDING' | 'COMPLETED' | 'FAILED' | 'CANCELLED' =
@@ -1425,6 +1656,7 @@ export async function listAdminDonations(db: D1Database) {
         : row.status === 'CANCELLED'
         ? 'CANCELLED'
         : 'PENDING';
+    const certificateId = row.status === 'PAID' ? certByTxRef.get(row.tx_ref) : undefined;
 
     return {
       id: row.id,
@@ -1442,6 +1674,12 @@ export async function listAdminDonations(db: D1Database) {
       createdAt: row.created_at,
       status,
       verifiedAt: row.verified_at || undefined,
+      ...(certificateId
+        ? {
+            certificateId,
+            certificateUrl: buildCertificateVerificationUrl(certificateId),
+          }
+        : {}),
     };
   });
 

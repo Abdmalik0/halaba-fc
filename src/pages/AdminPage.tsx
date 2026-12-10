@@ -1912,6 +1912,11 @@ export const AdminPage: React.FC = () => {
                             {don.tx_ref && (
                               <div className="text-[10px] text-neutral-500 font-normal">{don.tx_ref}</div>
                             )}
+                            {don.certificateId && (
+                              <div className="text-[10px] text-emerald-400 font-mono font-semibold mt-0.5">
+                                CERT: {don.certificateId}
+                              </div>
+                            )}
                           </td>
                           <td className="py-3 px-3 font-semibold text-white">
                             {don.fullName}

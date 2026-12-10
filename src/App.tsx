@@ -29,10 +29,41 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
 ) {
   return lazy(async () => {
     try {
-      return await factory();
-    } catch {
-      await new Promise((resolve) => setTimeout(resolve, 350));
-      return await factory();
+      const mod = await factory();
+      if (typeof window !== 'undefined') {
+        try {
+          sessionStorage.removeItem('halaba_chunk_reload_attempt');
+        } catch {
+          // Ignore storage errors
+        }
+      }
+      return mod;
+    } catch (firstError) {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      try {
+        return await factory();
+      } catch (secondError) {
+        if (
+          typeof window !== 'undefined' &&
+          typeof navigator !== 'undefined' &&
+          navigator.onLine !== false
+        ) {
+          try {
+            const reloadKey = 'halaba_chunk_reload_attempt';
+            const lastAttempt = sessionStorage.getItem(reloadKey);
+            if (!lastAttempt || Date.now() - Number(lastAttempt) > 15000) {
+              sessionStorage.setItem(reloadKey, String(Date.now()));
+              window.location.reload();
+              return await new Promise<{ default: T }>(() => {
+                // Keep Suspense boundary pending until browser reload completes
+              });
+            }
+          } catch {
+            // Ignore storage errors
+          }
+        }
+        throw secondError ?? firstError;
+      }
     }
   });
 }
@@ -46,6 +77,7 @@ const AboutPage = lazyWithRetry(() => import('./pages/AboutPage').then((m) => ({
 const ContactPage = lazyWithRetry(() => import('./pages/ContactPage').then((m) => ({ default: m.ContactPage })));
 const AdminPage = lazyWithRetry(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
 const ShopPage = lazyWithRetry(() => import('./pages/ShopPage').then((m) => ({ default: m.ShopPage })));
+const CertificateVerifyPage = lazyWithRetry(() => import('./pages/CertificateVerifyPage').then((m) => ({ default: m.CertificateVerifyPage })));
 
 // Code-split modals so they only load when requested
 const MatchDetailsModal = lazyWithRetry(() => import('./components/MatchDetailsModal').then((m) => ({ default: m.MatchDetailsModal })));
@@ -119,6 +151,9 @@ const MainApp: React.FC = () => {
             status: 'COMPLETED',
             tx_ref: txRef,
             createdAt: result.verifiedAt || new Date().toISOString(),
+            verifiedAt: result.donation?.verifiedAt || result.verifiedAt,
+            certificateId: result.donation?.certificateId || result.certificateId,
+            certificateUrl: result.donation?.certificateUrl || result.certificateUrl,
           };
           if (!hasProcessedVerifiedTx(txRef)) {
             recordDonation(donationData);
@@ -355,6 +390,7 @@ const MainApp: React.FC = () => {
           {currentPage === 'about' && <AboutPage />}
           {currentPage === 'contact' && <ContactPage />}
           {currentPage === 'admin' && <AdminPage />}
+          {currentPage === 'verify-certificate' && <CertificateVerifyPage />}
         </Suspense>
       </main>
 
@@ -403,6 +439,17 @@ const MainApp: React.FC = () => {
             isRechecking={isRecheckingReturn}
             onRecheck={(txRef) => void handleRecheckReturn(txRef)}
             onClose={() => setPaymentReturnState(null)}
+            onOpenVerifyPage={(certId) => {
+              setPaymentReturnState(null);
+              if (typeof window !== 'undefined') {
+                window.history.pushState(
+                  {},
+                  document.title,
+                  `/verify-certificate?id=${encodeURIComponent(certId)}`
+                );
+              }
+              setCurrentPage('verify-certificate');
+            }}
             onRetryShopOrDonation={() => {
               const type = paymentReturnState.paymentType;
               setPaymentReturnState(null);
