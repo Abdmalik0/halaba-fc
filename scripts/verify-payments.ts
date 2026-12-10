@@ -1934,15 +1934,15 @@ async function runTests() {
       assert.equal(unpaidCertRes.status, 404);
     });
 
-    // 19. Landscape A4 jsPDF export dependency produces valid PDF document bytes
-    await test('19. jsPDF landscape A4 document generation produces valid PDF output', async () => {
+    // 19. Portrait A4 jsPDF export dependency produces valid PDF document bytes
+    await test('19. jsPDF portrait A4 document generation produces valid PDF output', async () => {
       const { jsPDF } = await import('jspdf');
       const pdf = new jsPDF({
-        orientation: 'landscape',
+        orientation: 'portrait',
         unit: 'mm',
         format: 'a4',
       });
-      pdf.text('HALABA City FC - Certificate of Appreciation', 20, 20);
+      pdf.text('HALABA City FC - Donation Thank-You Card', 20, 20);
       const out = pdf.output('arraybuffer');
       const header = Buffer.from(out).subarray(0, 5).toString('utf8');
       assert.equal(header, '%PDF-');

@@ -229,7 +229,7 @@ export const DonationModal: React.FC = () => {
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in overflow-y-auto">
       <div
         className={`relative w-full ${
-          verifiedDonation?.certificateId ? 'max-w-3xl' : 'max-w-xl'
+          verifiedDonation?.certificateId ? 'max-w-2xl' : 'max-w-xl'
         } bg-neutral-900 border border-neutral-700 rounded-3xl shadow-2xl overflow-hidden my-6`}
       >
         {/* Header */}

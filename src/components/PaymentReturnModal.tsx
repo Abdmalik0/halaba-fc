@@ -53,7 +53,7 @@ export const PaymentReturnModal: React.FC<PaymentReturnModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
       <div
         className={`bg-neutral-900 border border-neutral-800 rounded-3xl ${
-          hasCertificate ? 'max-w-3xl' : 'max-w-md'
+          hasCertificate ? 'max-w-2xl' : 'max-w-md'
         } w-full p-6 shadow-2xl relative animate-in fade-in zoom-in-95 my-6`}
       >
         <button
