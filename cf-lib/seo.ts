@@ -22,14 +22,15 @@ export type EdgeSeoRoute =
   | 'about'
   | 'contact'
   | 'verify-certificate'
-  | 'admin';
+  | 'admin'
+  | 'sales';
 
 export const CANONICAL_ORIGIN = 'https://halabacitysc.com';
 export const DEFAULT_SITE_LOGO = `${CANONICAL_ORIGIN}/pwa-512x512.png`;
 export const DEFAULT_HERO_IMAGE = `${CANONICAL_ORIGIN}/images/halaba_stadium_hero.webp`;
 
 export const PUBLIC_SEO_ROUTES: ReadonlyArray<{
-  route: Exclude<EdgeSeoRoute, 'admin' | 'verify-certificate'>;
+  route: Exclude<EdgeSeoRoute, 'admin' | 'sales' | 'verify-certificate'>;
   path: string;
   changefreq: 'daily' | 'weekly' | 'monthly';
   priority: string;
@@ -67,6 +68,9 @@ export function resolveEdgeRoute(pathname: string): {
   }
   if (clean === 'admin') {
     return { route: 'admin', isKnownPublicRoute: false, isAdminRoute: true };
+  }
+  if (clean === 'sales') {
+    return { route: 'sales', isKnownPublicRoute: false, isAdminRoute: true };
   }
   if (KNOWN_PUBLIC_ROUTE_SET.has(clean)) {
     return {
@@ -632,6 +636,11 @@ export function buildEdgeSeoOutput(
       description: 'Authorized administration portal for HALABA City FC officials.',
       breadcrumb: 'Admin',
     },
+    sales: {
+      title: 'Club Shop Sales Portal | HALABA City FC',
+      description: 'Authorized shop sales and order fulfillment portal for HALABA City FC.',
+      breadcrumb: 'Sales Portal',
+    },
   };
 
   const selectedMeta = routeMetaMap[route] || routeMetaMap.home;
@@ -964,7 +973,7 @@ export async function generateDynamicSitemapXml(db: D1Database | null): Promise<
   const snapshot = await loadEdgeClubSnapshot(db, { includeProducts: true });
   const todayIso = new Date().toISOString().slice(0, 10);
 
-  const routeLastMod: Record<Exclude<EdgeSeoRoute, 'admin' | 'verify-certificate'>, string> = {
+  const routeLastMod: Record<Exclude<EdgeSeoRoute, 'admin' | 'sales' | 'verify-certificate'>, string> = {
     home:
       [
         snapshot.latestDates.matches,

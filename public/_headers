@@ -59,6 +59,10 @@
   X-Robots-Tag: noindex, nofollow
   Cache-Control: no-store
 
+/sales
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+
 /api/*
   X-Robots-Tag: noindex, nofollow
 

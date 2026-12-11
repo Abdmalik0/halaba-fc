@@ -6,7 +6,7 @@ import {
   handleOptionsRequest,
   jsonResponse,
 } from '../../../cf-lib/d1';
-import { requireAdminAuth } from '../../../cf-lib/firebaseAuth';
+import { requireShopManagerAuth } from '../../../cf-lib/firebaseAuth';
 import { PaymentHttpError, listAdminShopOrders } from '../../../cf-lib/payments';
 import { enforceApiRateLimit } from '../../../cf-lib/rateLimit';
 
@@ -16,8 +16,8 @@ export async function onRequestOptions(context: PagesContext) {
 
 export async function onRequestGet(context: PagesContext) {
   const headers = getAuthenticatedCorsHeaders(context.request, context.env, 'GET, OPTIONS');
-  const authResult = await requireAdminAuth(context.request, context.env);
-  if (!authResult.ok) return authResult.response;
+  const authResult = await requireShopManagerAuth(context.request, context.env);
+  if (!authResult.ok) return authResult.response!;
 
   const rateLimited = enforceApiRateLimit(context.request, 'shop-orders-read', 60, 60_000, headers);
   if (rateLimited) return rateLimited;

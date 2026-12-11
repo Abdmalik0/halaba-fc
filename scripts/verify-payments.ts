@@ -34,11 +34,25 @@ import {
 import { onRequestGet as paymentStatusGet } from '../functions/api/payment-status/[tx_ref]';
 import { onRequestGet as donationCertificateGet } from '../functions/api/donation-certificate/[certificate_id]';
 import { onRequestPost as productsPost } from '../functions/api/products/index';
+import {
+  onRequestPut as productPut,
+  onRequestDelete as productDelete,
+} from '../functions/api/products/[id]';
 import { onRequestPost as matchesPost } from '../functions/api/matches/index';
 import { onRequestGet as shopOrdersGet } from '../functions/api/shop-orders/index';
 import { onRequestPatch as shopOrderPatch } from '../functions/api/shop-orders/[id]';
 import { onRequestGet as donationsGet } from '../functions/api/donations/index';
 import { onRequestGet as membershipPaymentsGet } from '../functions/api/membership-payments/index';
+import {
+  onRequestGet as salesAccountGet,
+  onRequestPut as salesAccountPut,
+  onRequestDelete as salesAccountDelete,
+} from '../functions/api/sales/account';
+import { onRequestPost as salesLoginPost } from '../functions/api/sales/auth/login';
+import { onRequestGet as salesMeGet } from '../functions/api/sales/auth/me';
+import { onRequestPost as salesLogoutPost } from '../functions/api/sales/auth/logout';
+import { onRequestGet as salesNotificationsGet } from '../functions/api/sales/notifications/index';
+import { onRequestPost as salesNotificationsAckPost } from '../functions/api/sales/notifications/ack';
 
 class PaymentTestSqliteD1Database implements D1Database {
   sqlite: DatabaseSync;
@@ -1940,6 +1954,450 @@ async function runTests() {
       const qrMod = await import('qrcode.react');
       assert.equal(typeof toJpeg, 'function');
       assert.ok(Boolean(qrMod.QRCodeSVG));
+    });
+
+    // 20. Sales Portal credentials, strict RBAC isolation, and positive pricing (> 0)
+    await test('20. Sales portal login enforces strict Shop-only RBAC, blocks admin endpoints with 403, and allows >0 ETB pricing', async () => {
+      const db = new PaymentTestSqliteD1Database({ withProductsTable: true });
+
+      // Non-admin & unauthenticated callers cannot configure sales account
+      const unauthAccountGet = await salesAccountGet(
+        makeCtx(new Request('https://halaba-fc.pages.dev/api/sales/account'), db)
+      );
+      assert.equal(unauthAccountGet.status, 401);
+
+      const nonAdminAccountPut = await salesAccountPut(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/sales/account', {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${nonAdminToken}`,
+            },
+            body: JSON.stringify({
+              username: 'sales@halabacitysc.com',
+              password: 'SalesPass2026!',
+            }),
+          }),
+          db
+        )
+      );
+      assert.equal(nonAdminAccountPut.status, 403);
+
+      // Admin creates sales credentials
+      const createAccountRes = await salesAccountPut(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/sales/account', {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${adminToken}`,
+            },
+            body: JSON.stringify({
+              username: 'sales@halabacitysc.com',
+              displayName: 'Berberewochu Sales Desk',
+              password: 'SalesPass2026!',
+              isActive: true,
+            }),
+          }),
+          db
+        )
+      );
+      assert.equal(createAccountRes.status, 200);
+      const createdAccountJson = (await createAccountRes.json()) as any;
+      assert.equal(createdAccountJson.account.username, 'sales@halabacitysc.com');
+
+      // Wrong password rejected with 401
+      const wrongLoginRes = await salesLoginPost(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/sales/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              username: 'sales@halabacitysc.com',
+              password: 'WrongPassword123',
+            }),
+          }),
+          db
+        )
+      );
+      assert.equal(wrongLoginRes.status, 401);
+
+      // Valid sales login issues halaba_sales_ token
+      const loginRes = await salesLoginPost(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/sales/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              username: 'sales@halabacitysc.com',
+              password: 'SalesPass2026!',
+            }),
+          }),
+          db
+        )
+      );
+      assert.equal(loginRes.status, 200);
+      const loginJson = (await loginRes.json()) as any;
+      const salesToken = loginJson.token as string;
+      assert.ok(salesToken.startsWith('halaba_sales_'));
+      assert.equal(loginJson.account.role, 'SALES');
+
+      // /api/sales/auth/me validates active sales token
+      const meRes = await salesMeGet(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/sales/auth/me', {
+            headers: { Authorization: `Bearer ${salesToken}` },
+          }),
+          db
+        )
+      );
+      assert.equal(meRes.status, 200);
+      const meJson = (await meRes.json()) as any;
+      assert.equal(meJson.authenticated, true);
+      assert.equal(meJson.account.username, 'sales@halabacitysc.com');
+
+      // Sales token CAN publish, update price (> 0 ETB, rejects 0 ETB), and delete products
+      const zeroPriceRes = await productsPost(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/products', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${salesToken}`,
+            },
+            body: JSON.stringify({
+              name: { en: 'Free Promo Item' },
+              price: 0,
+            }),
+          }),
+          db
+        )
+      );
+      assert.equal(zeroPriceRes.status, 400);
+
+      const smallPriceRes = await productsPost(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/products', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${salesToken}`,
+            },
+            body: JSON.stringify({
+              id: 'sales-wristband',
+              name: { en: 'Club Wristband' },
+              price: 12.5,
+            }),
+          }),
+          db
+        )
+      );
+      assert.equal(smallPriceRes.status, 201);
+      const createdProd = (await smallPriceRes.json()) as any;
+      assert.equal(createdProd.product.price, 12.5);
+
+      const editProdRes = await productPut(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/products/sales-wristband', {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${salesToken}`,
+            },
+            body: JSON.stringify({
+              name: { en: 'Club Wristband Limited' },
+              price: 1,
+              inStock: false,
+            }),
+          }),
+          db,
+          { id: 'sales-wristband' }
+        )
+      );
+      assert.equal(editProdRes.status, 200);
+      assert.equal(((await editProdRes.json()) as any).product.price, 1);
+
+      // Sales token receives HTTP 403 on ALL non-shop Admin routes
+      const salesDonationsRes = await donationsGet(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/donations', {
+            headers: { Authorization: `Bearer ${salesToken}` },
+          }),
+          db
+        )
+      );
+      assert.equal(salesDonationsRes.status, 403);
+
+      const salesMembershipRes = await membershipPaymentsGet(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/membership-payments', {
+            headers: { Authorization: `Bearer ${salesToken}` },
+          }),
+          db
+        )
+      );
+      assert.equal(salesMembershipRes.status, 403);
+
+      const salesMatchesRes = await matchesPost(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/matches', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${salesToken}`,
+            },
+            body: JSON.stringify({ id: 'm-hack', date: '2026-12-20' }),
+          }),
+          db
+        )
+      );
+      assert.equal(salesMatchesRes.status, 403);
+
+      const salesManageSelfRes = await salesAccountPut(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/sales/account', {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${salesToken}`,
+            },
+            body: JSON.stringify({ username: 'escalated', password: 'Password123!' }),
+          }),
+          db
+        )
+      );
+      assert.equal(salesManageSelfRes.status, 403);
+
+      // Logout revokes token cleanly
+      const delProdRes = await productDelete(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/products/sales-wristband', {
+            method: 'DELETE',
+            headers: { Authorization: `Bearer ${salesToken}` },
+          }),
+          db,
+          { id: 'sales-wristband' }
+        )
+      );
+      assert.equal(delProdRes.status, 200);
+
+      const logoutRes = await salesLogoutPost(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/sales/auth/logout', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${salesToken}` },
+          }),
+          db
+        )
+      );
+      assert.equal(logoutRes.status, 200);
+
+      const postLogoutOrders = await shopOrdersGet(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/shop-orders', {
+            headers: { Authorization: `Bearer ${salesToken}` },
+          }),
+          db
+        )
+      );
+      assert.equal(postLogoutOrders.status, 401);
+
+      // Admin can also delete the test account cleanly
+      const deleteAccRes = await salesAccountDelete(
+        makeCtx(
+          new Request(
+            `https://halaba-fc.pages.dev/api/sales/account?id=${encodeURIComponent(createdAccountJson.account.id)}`,
+            {
+              method: 'DELETE',
+              headers: { Authorization: `Bearer ${adminToken}` },
+            }
+          ),
+          db
+        )
+      );
+      assert.equal(deleteAccRes.status, 200);
+    });
+
+    // 21. Paid shop order alerts trigger ONLY after Chapa payment verification & acknowledge cleanly
+    await test('21. Paid shop order notifications omit PENDING orders, alert immediately on Chapa verification, and acknowledge', async () => {
+      const db = new PaymentTestSqliteD1Database({ withProductsTable: true });
+      const now = new Date().toISOString();
+      db.sqlite
+        .prepare(
+          `INSERT INTO products (id, name_json, description_json, price, image_url, available_sizes_json, category, in_stock, featured, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          'sales-alert-jersey',
+          JSON.stringify({ en: 'Halaba Sales Alert Jersey' }),
+          JSON.stringify({ en: 'Test jersey' }),
+          1500,
+          '/images/halaba_home_jersey_2026.webp',
+          JSON.stringify(['M', 'L']),
+          'JERSEY',
+          1,
+          1,
+          now,
+          now
+        );
+
+      await salesAccountPut(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/sales/account', {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${adminToken}`,
+            },
+            body: JSON.stringify({
+              username: 'seller-notify',
+              password: 'NotifyUser2026!',
+            }),
+          }),
+          db
+        )
+      );
+
+      const loginJson = (await (
+        await salesLoginPost(
+          makeCtx(
+            new Request('https://halaba-fc.pages.dev/api/sales/auth/login', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                username: 'seller-notify',
+                password: 'NotifyUser2026!',
+              }),
+            }),
+            db
+          )
+        )
+      ).json()) as any;
+      const salesToken = loginJson.token as string;
+
+      // Seed a PENDING order (must NOT trigger a paid order alert yet)
+      const pendingShop = await seedPendingTx(db, {
+        type: 'SHOP_ORDER',
+        fullName: 'Abebe Buyer',
+        phone: '0911223344',
+        shopOrderDetails: {
+          itemId: 'sales-alert-jersey',
+          itemName: 'Halaba Sales Alert Jersey',
+          size: 'L',
+          quantity: 1,
+          streetAddress: 'Piassa 12',
+          city: 'Halaba Kulito',
+        },
+      });
+
+      const emptyNotifRes = await salesNotificationsGet(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/sales/notifications', {
+            headers: { Authorization: `Bearer ${salesToken}` },
+          }),
+          db
+        )
+      );
+      assert.equal(emptyNotifRes.status, 200);
+      const emptyNotifJson = (await emptyNotifRes.json()) as any;
+      assert.equal(emptyNotifJson.unreadCount, 0);
+      assert.equal(emptyNotifJson.notifications.length, 0);
+
+      // Verify payment via Chapa -> order becomes PAID
+      fetchHandler = async () =>
+        new Response(
+          JSON.stringify({
+            status: 'success',
+            data: {
+              status: 'success',
+              tx_ref: pendingShop.tx_ref,
+              amount: '1500',
+              currency: 'ETB',
+              reference: 'CHAPA-SHOP-NOTIFY-1',
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+
+      const verifyRes = await verifyPaymentPost(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/verify-payment', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              tx_ref: pendingShop.tx_ref,
+              verify_token: pendingShop.verify_token,
+            }),
+          }),
+          db
+        )
+      );
+      assert.equal(verifyRes.status, 200);
+
+      // Notifications endpoint immediately shows 1 unread paid order alert
+      const paidNotifRes = await salesNotificationsGet(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/sales/notifications', {
+            headers: { Authorization: `Bearer ${salesToken}` },
+          }),
+          db
+        )
+      );
+      assert.equal(paidNotifRes.status, 200);
+      const paidNotifJson = (await paidNotifRes.json()) as any;
+      assert.equal(paidNotifJson.unreadCount, 1);
+      assert.equal(paidNotifJson.notifications.length, 1);
+      const alertItem = paidNotifJson.notifications[0];
+      assert.equal(alertItem.fullName, 'Abebe Buyer');
+      assert.equal(alertItem.amount, 1500);
+      assert.equal(alertItem.isRead, false);
+
+      // Acknowledge alert -> unreadCount drops to 0 and Sales marks order as DELIVERED
+      const ackRes = await salesNotificationsAckPost(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/sales/notifications/ack', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${salesToken}`,
+            },
+            body: JSON.stringify({ orderId: alertItem.id }),
+          }),
+          db
+        )
+      );
+      assert.equal(ackRes.status, 200);
+
+      const afterAckJson = (await (
+        await salesNotificationsGet(
+          makeCtx(
+            new Request('https://halaba-fc.pages.dev/api/sales/notifications', {
+              headers: { Authorization: `Bearer ${salesToken}` },
+            }),
+            db
+          )
+        )
+      ).json()) as any;
+      assert.equal(afterAckJson.unreadCount, 0);
+      assert.equal(afterAckJson.notifications[0].isRead, true);
+
+      const deliverRes = await shopOrderPatch(
+        makeCtx(
+          new Request(`https://halaba-fc.pages.dev/api/shop-orders/${alertItem.id}`, {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${salesToken}`,
+            },
+            body: JSON.stringify({ status: 'DELIVERED' }),
+          }),
+          db,
+          { id: alertItem.id }
+        )
+      );
+      assert.equal(deliverRes.status, 200);
+      assert.equal(((await deliverRes.json()) as any).order.status, 'DELIVERED');
     });
 
     console.log('\n-----------------------------------------------------------------');

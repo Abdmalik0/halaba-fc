@@ -49,7 +49,7 @@ import {
   shouldUseCleanPaths,
 } from '../utils/seo';
 
-export type PageRoute = 'home' | 'fixtures' | 'standings' | 'news' | 'membership' | 'shop' | 'about' | 'contact' | 'verify-certificate' | 'admin';
+export type PageRoute = 'home' | 'fixtures' | 'standings' | 'news' | 'membership' | 'shop' | 'about' | 'contact' | 'verify-certificate' | 'admin' | 'sales';
 export type StandingsUpdateMode = 'automatic' | 'manual';
 
 export interface StandingsHistoryEntry {
@@ -624,7 +624,7 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   // Routing (Supports both clean SEO paths like /standings and hash routing for WebViews/PWAs)
-  const validPages: PageRoute[] = ['home', 'fixtures', 'standings', 'news', 'membership', 'shop', 'about', 'contact', 'verify-certificate', 'admin'];
+  const validPages: PageRoute[] = ['home', 'fixtures', 'standings', 'news', 'membership', 'shop', 'about', 'contact', 'verify-certificate', 'admin', 'sales'];
 
   const resolvePageFromLocation = (): PageRoute => {
     if (typeof window === 'undefined') return 'home';
@@ -2427,7 +2427,14 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const liveProducts: ShopItem[] = rawProducts.map((data: any) => {
         const initialMatch = initialShopItems.find((i) => i.id === data.id);
-        const resolvedImage = initialMatch?.imageUrl || data.imageUrl || ClubImages.jerseyHomeReal;
+        const resolvedImage =
+          (typeof data.imageUrl === 'string' &&
+          data.imageUrl.trim() &&
+          !data.imageUrl.includes('images.unsplash.com')
+            ? data.imageUrl
+            : initialMatch?.imageUrl) ||
+          data.imageUrl ||
+          ClubImages.jerseyHomeReal;
 
         return {
           id: data.id,
@@ -2477,17 +2484,17 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [isAdminLoggedIn, shopItems.length]);
 
   useEffect(() => {
-    if (currentPage !== 'shop' && currentPage !== 'admin' && !isAdminLoggedIn) {
+    if (currentPage !== 'shop' && currentPage !== 'admin' && currentPage !== 'sales' && !isAdminLoggedIn) {
       return;
     }
-    void loadProductsFromD1(false);
+    void loadProductsFromD1(currentPage === 'shop' || currentPage === 'sales');
   }, [currentPage, isAdminLoggedIn, loadProductsFromD1]);
 
   useEffect(() => {
     if (!useFirestoreProductsFallback) {
       return;
     }
-    if (currentPage !== 'shop' && currentPage !== 'admin' && !isAdminLoggedIn) {
+    if (currentPage !== 'shop' && currentPage !== 'admin' && currentPage !== 'sales' && !isAdminLoggedIn) {
       return;
     }
 

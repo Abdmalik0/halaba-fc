@@ -26,6 +26,9 @@ export interface CloudflareEnv {
   DB: D1Database;
   FIREBASE_PROJECT_ID?: string;
   ADMIN_EMAILS?: string;
+  SALES_EMAILS?: string;
+  SALES_LOGIN_EMAIL?: string;
+  SALES_LOGIN_PASSWORD?: string;
   ALLOWED_ORIGINS?: string;
   CHAPA_SECRET_KEY?: string;
   PUBLIC_BASE_URL?: string;

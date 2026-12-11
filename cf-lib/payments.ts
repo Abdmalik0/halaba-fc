@@ -19,6 +19,7 @@ import {
   safeJsonParse,
 } from './d1';
 import { requireAdminAuth } from './firebaseAuth';
+import { ensureSalesSchema } from './salesAuth';
 
 export type PaymentType = 'SHOP_ORDER' | 'DONATION' | 'MEMBERSHIP';
 export type PaymentTransactionStatus = 'PENDING' | 'PAID' | 'FAILED' | 'CANCELLED';
@@ -1735,4 +1736,148 @@ export async function listAdminMembershipPayments(db: D1Database) {
     payments,
   };
 }
+
+export interface SalesPaidOrderNotification {
+  id: string;
+  tx_ref: string;
+  orderNumber: string;
+  itemId: string;
+  itemName: string;
+  quantity: number;
+  size: string;
+  amount: number;
+  fullName: string;
+  phone: string;
+  city: string;
+  streetAddress: string;
+  orderStatus: 'PAID' | 'DELIVERED';
+  paidAt: string;
+  isRead: boolean;
+  acknowledgedAt?: string;
+}
+
+export async function listSalesPaidOrderNotifications(db: D1Database) {
+  await ensureSalesSchema(db);
+
+  const res = await db
+    .prepare(
+      `SELECT pt.*, ack.acknowledged_at
+       FROM payment_transactions pt
+       LEFT JOIN sales_notification_acks ack
+         ON ack.order_id = pt.id
+       WHERE pt.payment_type = 'SHOP_ORDER'
+         AND pt.status = 'PAID'
+       ORDER BY COALESCE(pt.verified_at, pt.updated_at, pt.created_at) DESC
+       LIMIT 100`
+    )
+    .all<PaymentTransactionRow & { acknowledged_at?: string | null }>();
+
+  const notifications: SalesPaidOrderNotification[] = (res.results || []).map((row) => {
+    const mapped = mapShopOrderRow(row);
+    const acknowledgedAt =
+      typeof row.acknowledged_at === 'string' && row.acknowledged_at
+        ? row.acknowledged_at
+        : undefined;
+    return {
+      id: mapped.id,
+      tx_ref: mapped.tx_ref,
+      orderNumber: mapped.orderNumber,
+      itemId: mapped.itemId,
+      itemName: mapped.itemName,
+      quantity: mapped.quantity,
+      size: mapped.size,
+      amount: mapped.amount,
+      fullName: mapped.fullName,
+      phone: mapped.phone,
+      city: mapped.city,
+      streetAddress: mapped.streetAddress,
+      orderStatus: mapped.status === 'DELIVERED' ? 'DELIVERED' : 'PAID',
+      paidAt: row.verified_at || row.updated_at || row.created_at,
+      isRead: Boolean(acknowledgedAt),
+      ...(acknowledgedAt ? { acknowledgedAt } : {}),
+    };
+  });
+
+  const unreadCount = notifications.filter((n) => !n.isRead).length;
+  const pendingDeliveryCount = notifications.filter((n) => n.orderStatus === 'PAID').length;
+
+  return {
+    success: true,
+    unreadCount,
+    pendingDeliveryCount,
+    totalPaidCount: notifications.length,
+    notifications,
+  };
+}
+
+export async function acknowledgeSalesOrderNotifications(
+  db: D1Database,
+  actorLabel: string,
+  input: { orderId?: string; markAll?: boolean }
+) {
+  await ensureSalesSchema(db);
+  const timestamp = nowIso();
+  const cleanActor = cleanString(actorLabel, 120) || 'sales';
+
+  if (input.markAll) {
+    await db
+      .prepare(
+        `INSERT INTO sales_notification_acks (order_id, tx_ref, acknowledged_by, acknowledged_at)
+         SELECT id, tx_ref, ?, ?
+         FROM payment_transactions
+         WHERE payment_type = 'SHOP_ORDER' AND status = 'PAID'
+         ON CONFLICT(order_id) DO NOTHING`
+      )
+      .bind(cleanActor, timestamp)
+      .run();
+
+    return {
+      success: true,
+      acknowledgedAll: true,
+      acknowledgedAt: timestamp,
+    };
+  }
+
+  const identifier = cleanString(input.orderId, 128);
+  if (!identifier || !isValidId(identifier)) {
+    throw new PaymentHttpError(400, 'A valid orderId or markAll flag is required.');
+  }
+
+  const row = await db
+    .prepare(
+      `SELECT id, tx_ref, status
+       FROM payment_transactions
+       WHERE payment_type = 'SHOP_ORDER'
+         AND (id = ? OR tx_ref = ? OR reference_number = ?)
+       LIMIT 1`
+    )
+    .bind(identifier, identifier, identifier)
+    .first<{ id: string; tx_ref: string; status: string }>();
+
+  if (!row) {
+    throw new PaymentHttpError(404, 'Paid shop order not found.');
+  }
+  if (row.status !== 'PAID') {
+    throw new PaymentHttpError(409, 'Only verified PAID shop orders can be acknowledged.');
+  }
+
+  await db
+    .prepare(
+      `INSERT INTO sales_notification_acks (order_id, tx_ref, acknowledged_by, acknowledged_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(order_id) DO UPDATE SET
+         acknowledged_by = excluded.acknowledged_by,
+         acknowledged_at = excluded.acknowledged_at`
+    )
+    .bind(row.id, row.tx_ref, cleanActor, timestamp)
+    .run();
+
+  return {
+    success: true,
+    orderId: row.id,
+    tx_ref: row.tx_ref,
+    acknowledgedAt: timestamp,
+  };
+}
+
 

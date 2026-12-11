@@ -292,3 +292,32 @@ export interface Sponsor {
   order: number;
 }
 
+export interface SalesAccountSummary {
+  id: string;
+  username: string;
+  displayName: string;
+  isActive: boolean;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  lastLoginAt: string | null;
+}
+
+export interface SalesPaidOrderNotification {
+  id: string;
+  tx_ref: string;
+  orderNumber: string;
+  itemId: string;
+  itemName: string;
+  quantity: number;
+  size: string;
+  amount: number;
+  fullName: string;
+  phone: string;
+  city: string;
+  streetAddress: string;
+  orderStatus: 'PAID' | 'DELIVERED';
+  paidAt: string;
+  isRead: boolean;
+  acknowledgedAt?: string;
+}

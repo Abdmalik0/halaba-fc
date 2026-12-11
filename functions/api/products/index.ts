@@ -20,7 +20,7 @@ import {
   sanitizeImageUrl,
   toDbBool,
 } from '../../../cf-lib/d1';
-import { requireAdminAuth } from '../../../cf-lib/firebaseAuth';
+import { requireShopManagerAuth } from '../../../cf-lib/firebaseAuth';
 import { enforceApiRateLimit } from '../../../cf-lib/rateLimit';
 
 const CANDIDATE_TABLES = ['products', 'shop_products', 'shop_items', 'merchandise'] as const;
@@ -103,9 +103,13 @@ export async function upsertProductRow(
     throw new ValidationError('Product name is required.');
   }
   const descObj = normalizeLocalizedText(input.description, nameObj.en);
-  const price = Number(input.price);
-  if (!Number.isFinite(price) || price < 0) {
-    throw new ValidationError('Product price must be a non-negative number.');
+  const rawPrice = Number(input.price);
+  if (!Number.isFinite(rawPrice) || rawPrice <= 0) {
+    throw new ValidationError('Product price must be greater than 0 ETB.');
+  }
+  const price = Math.round(rawPrice * 100) / 100;
+  if (price <= 0) {
+    throw new ValidationError('Product price must be greater than 0 ETB.');
   }
 
   const rawImageInput = cleanString(input.imageUrl, 900000);
@@ -237,16 +241,16 @@ export async function onRequestGet(context: PagesContext) {
 
 export async function onRequestPost(context: PagesContext) {
   const headers = getAuthenticatedCorsHeaders(context.request, context.env);
-  const authResult = await requireAdminAuth(context.request, context.env);
-  if (!authResult.ok) return authResult.response;
-
-  const rateLimited = enforceApiRateLimit(context.request, 'products-write', 60, 60_000, headers);
-  if (rateLimited) return rateLimited;
-
   const db = ensureDb(context.env);
   if (!db) {
     return errorResponse('D1 database binding is unavailable.', 503, headers);
   }
+
+  const authResult = await requireShopManagerAuth(context.request, context.env, db);
+  if (!authResult.ok) return authResult.response!;
+
+  const rateLimited = enforceApiRateLimit(context.request, 'products-write', 60, 60_000, headers);
+  if (rateLimited) return rateLimited;
 
   const parsed = await parseRequestJson<Record<string, unknown>>(context.request);
   if (!parsed.ok) {

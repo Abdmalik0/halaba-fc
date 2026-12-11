@@ -232,6 +232,7 @@ async function runTests() {
   check(
     robotsTxt.includes('Allow: /') &&
       robotsTxt.includes('Disallow: /admin') &&
+      robotsTxt.includes('Disallow: /sales') &&
       robotsTxt.includes('Disallow: /api/') &&
       robotsTxt.includes('User-agent: Googlebot') &&
       robotsTxt.includes('User-agent: GPTBot') &&
@@ -240,27 +241,30 @@ async function runTests() {
       robotsTxt.includes('User-agent: PerplexityBot') &&
       robotsTxt.includes('User-agent: ClaudeBot') &&
       robotsTxt.includes('Sitemap: https://halabacitysc.com/sitemap.xml'),
-    'public/robots.txt explicitly allows search & AI discovery bots, protects /admin & /api/, and advertises sitemap.xml'
+    'public/robots.txt explicitly allows search & AI discovery bots, protects /admin, /sales & /api/, and advertises sitemap.xml'
   );
 
   check(
     headersTxt.includes('/admin\n  X-Robots-Tag: noindex, nofollow') &&
+      headersTxt.includes('/sales\n  X-Robots-Tag: noindex, nofollow') &&
       headersTxt.includes('/api/*\n  X-Robots-Tag: noindex, nofollow'),
-    'public/_headers sets X-Robots-Tag: noindex, nofollow for /admin and /api/*'
+    'public/_headers sets X-Robots-Tag: noindex, nofollow for /admin, /sales, and /api/*'
   );
 
   check(
     staticSitemap.includes('https://halabacitysc.com/standings') &&
       !staticSitemap.includes('/admin') &&
+      !staticSitemap.includes('/sales') &&
       !staticSitemap.includes('<image:title>') &&
       !staticSitemap.includes('<image:caption>'),
-    'public/sitemap.xml lists public club routes, excludes /admin, and omits deprecated image tags'
+    'public/sitemap.xml lists public club routes, excludes /admin & /sales, and omits deprecated image tags'
   );
 
   // 2. Clean route resolution
   check(resolveEdgeRoute('/').isKnownPublicRoute && resolveEdgeRoute('/').route === 'home', 'Root resolves to home');
   check(resolveEdgeRoute('/standings').isKnownPublicRoute && resolveEdgeRoute('/standings').route === 'standings', '/standings resolves cleanly');
   check(resolveEdgeRoute('/admin').isAdminRoute && !resolveEdgeRoute('/admin').isKnownPublicRoute, '/admin resolves as non-indexable admin route');
+  check(resolveEdgeRoute('/sales').isAdminRoute && resolveEdgeRoute('/sales').route === 'sales' && !resolveEdgeRoute('/sales').isKnownPublicRoute, '/sales resolves as non-indexable sales portal route');
   check(!resolveEdgeRoute('/wp-admin').isKnownPublicRoute && !resolveEdgeRoute('/wp-admin').isAdminRoute, 'Unknown paths resolve as non-indexable soft-404 guard');
 
   // 3. Edge D1 snapshot + HTML/JSON-LD XSS escaping + SSR metadata output

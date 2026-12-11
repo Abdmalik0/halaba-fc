@@ -18,7 +18,8 @@ export type SeoPageRoute =
   | 'about'
   | 'contact'
   | 'verify-certificate'
-  | 'admin';
+  | 'admin'
+  | 'sales';
 
 export const SITE_ORIGIN = 'https://halabacitysc.com';
 export const DEFAULT_CLUB_LOGO = `${SITE_ORIGIN}/pwa-512x512.png`;
@@ -37,6 +38,7 @@ const VALID_ROUTE_SET = new Set<string>([
   'contact',
   'verify-certificate',
   'admin',
+  'sales',
 ]);
 
 /**
@@ -68,7 +70,7 @@ export function getPageHref(page: SeoPageRoute): string {
 }
 
 export function getCanonicalUrl(page: SeoPageRoute): string {
-  if (page === 'home' || page === 'admin') {
+  if (page === 'home' || page === 'admin' || page === 'sales') {
     return `${SITE_ORIGIN}/`;
   }
   return `${SITE_ORIGIN}/${page}`;
@@ -319,6 +321,23 @@ const ROUTE_META: Record<SeoPageRoute, RouteMetaText> = {
       om: 'Bulchiinsa',
     },
   },
+  sales: {
+    title: {
+      en: 'Club Shop Sales Portal | HALABA City FC',
+      am: 'የክለብ ሱቅ ሽያጭ አስተዳደር | ሀላባ ከተማ ክለብ',
+      om: 'Poortaalii Gurgurtaa Suuqii | HALABA City FC',
+    },
+    description: {
+      en: 'Authorized shop sales and order fulfillment portal for HALABA City FC.',
+      am: 'ለሀላባ ከተማ እግርኳስ ክለብ የሱቅ ሽያጭ እና ትዕዛዝ አስተዳዳሪዎች የተዘጋጀ ገጽ።',
+      om: 'Poortaalii bulchiinsa suuqii fi ajaja HALABA City FC.',
+    },
+    breadcrumbLabel: {
+      en: 'Sales Portal',
+      am: 'የሱቅ ሽያጭ',
+      om: 'Gurgurtaa Suuqii',
+    },
+  },
 };
 
 function ensureMetaTag(selector: string, attrName: 'name' | 'property', attrValue: string): HTMLMetaElement {
@@ -405,7 +424,7 @@ export function buildDynamicJsonLdGraph(params: SeoParams): Record<string, unkno
       item: `${SITE_ORIGIN}/`,
     },
   ];
-  if (page !== 'home' && page !== 'admin') {
+  if (page !== 'home' && page !== 'admin' && page !== 'sales') {
     breadcrumbItems.push({
       '@type': 'ListItem',
       position: 2,
@@ -626,7 +645,7 @@ export function applyPageSeoMetadata(params: SeoParams): void {
 
   const canonicalUrl = getCanonicalUrl(page);
   const robotsContent =
-    page === 'admin' || page === 'verify-certificate'
+    page === 'admin' || page === 'sales' || page === 'verify-certificate'
       ? 'noindex, nofollow'
       : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
 
@@ -653,7 +672,7 @@ export function applyPageSeoMetadata(params: SeoParams): void {
 
   const jsonLdId = 'halaba-dynamic-jsonld';
   let jsonLdScript = document.getElementById(jsonLdId) as HTMLScriptElement | null;
-  if (page === 'admin') {
+  if (page === 'admin' || page === 'sales') {
     if (jsonLdScript) jsonLdScript.remove();
     return;
   }

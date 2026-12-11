@@ -11,8 +11,19 @@ import {
   MatchFixtureRecord,
   toProxiedBadgeUrl,
 } from './cf-lib/sportsdb';
-import { isAuthorizedClubAdmin, verifyFirebaseIdToken } from './cf-lib/firebaseAuth';
-import { sanitizeImageUrl } from './cf-lib/d1';
+import { isAuthorizedClubAdmin, isAuthorizedSalesUser, verifyFirebaseIdToken } from './cf-lib/firebaseAuth';
+import {
+  SALES_SESSION_TTL_MS,
+  SALES_TOKEN_PREFIX,
+  constantTimeEqualStrings,
+  generateSalesBearerToken,
+  hashSalesPassword,
+  normalizeSalesUsername,
+  sha256HexString,
+  validateSalesPasswordStrength,
+  verifySalesPassword,
+} from './cf-lib/salesAuth';
+import { cleanString, normalizeLocalizedText, sanitizeImageUrl, toDbBool } from './cf-lib/d1';
 import { checkSlidingRateLimit } from './cf-lib/rateLimit';
 import {
   applySeoToHtmlString,
@@ -44,13 +55,143 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const LOCAL_DEV_SHOP_CATALOG: Record<string, { name: string; price: number }> = {
-  'jersey-home-2026': { name: 'Official 2026/27 Home Jersey', price: 801 },
-  'jersey-away-2026': { name: 'Official 2026/27 Away Jersey', price: 801 },
-  'jersey-third-2026': { name: 'Official 2026/27 Third Kit (Onyx Edition)', price: 901 },
-  'scarf-berbere-pride': { name: 'Berberewochu Supporter Knit Scarf', price: 650 },
-  'jacket-anthem-pro': { name: 'Halaba Anthem Warm-Up Jacket', price: 2400 },
-};
+interface DevShopProduct {
+  id: string;
+  name: { en: string; am: string; om: string };
+  description: { en: string; am: string; om: string };
+  price: number;
+  imageUrl: string;
+  availableSizes: string[];
+  category: 'JERSEY' | 'KIT' | 'ACCESSORY';
+  inStock: boolean;
+  featured: boolean;
+}
+
+const DEFAULT_DEV_SHOP_PRODUCTS: DevShopProduct[] = [
+  {
+    id: 'jersey-home-2026',
+    name: {
+      en: 'Official 2026/27 Home Jersey',
+      am: 'ይፋዊ የ2026/27 የሜዳ ማሊያ (ቀይ እና አረንጓዴ)',
+      om: 'Jeersii Seeraa 2026/27 Dirree (Diimaa & Magariisa)',
+    },
+    description: {
+      en: 'The iconic scarlet red and emerald green shirt worn by Berberewochu in the Ethiopian Premier League.',
+      am: 'በኢትዮጵያ ፕሪሚየር ሊግ በርበሬዎቹ የሚለብሱት ደማቅ ቀይና አረንጓዴ ማሊያ።',
+      om: 'Jeersii seeraa Berberewochu Liigii Piriimeeraa Itoophiyaa keessatti uffatamu.',
+    },
+    price: 801,
+    imageUrl: '/images/halaba_home_jersey_2026.webp',
+    availableSizes: ['S', 'M', 'L', 'XL', 'XXL'],
+    category: 'JERSEY',
+    inStock: true,
+    featured: true,
+  },
+  {
+    id: 'jersey-away-2026',
+    name: {
+      en: 'Official 2026/27 Away Jersey',
+      am: 'ይፋዊ የ2026/27 የውጪ ሜዳ ማሊያ (ነጭ)',
+      om: 'Jeersii Seeraa 2026/27 Dirree Alaa (Adii)',
+    },
+    description: {
+      en: 'Crisp white away jersey accented with Halaba red and emerald green dynamic sash.',
+      am: 'ንጹህ ነጭ የውጪ ሜዳ ማሊያ ከቀይና አረንጓዴ የክለቡ ቀለማት ጋር።',
+      om: 'Jeersii alaa adii bareedaa mallattoo diimaa fi magariisa Halabaan miidhagfame.',
+    },
+    price: 801,
+    imageUrl: '/images/halaba_away_jersey_2026.webp',
+    availableSizes: ['S', 'M', 'L', 'XL', 'XXL'],
+    category: 'JERSEY',
+    inStock: true,
+    featured: true,
+  },
+  {
+    id: 'jersey-third-2026',
+    name: {
+      en: 'Official 2026/27 Third Kit (Onyx Edition)',
+      am: 'የ2026/27 ልዩ ነጭ ማሊያ (ኦኒክስ ኤዲሽን)',
+      om: 'Jeersii Addaa 2026/27 Gurraacha',
+    },
+    description: {
+      en: 'Limited edition midnight onyx match jersey featuring glowing emerald green piping.',
+      am: 'ውሱን እትም ያለው ጥቁርና አረንጓዴ ማሊያ።',
+      om: 'Jeersii daangeffamee qophaa’e gurraachaa fi magariisa calaqqisu qabu.',
+    },
+    price: 901,
+    imageUrl: '/images/halaba_third_jersey_2026.webp',
+    availableSizes: ['M', 'L', 'XL'],
+    category: 'JERSEY',
+    inStock: true,
+    featured: true,
+  },
+  {
+    id: 'scarf-berbere-pride',
+    name: {
+      en: 'Berberewochu Supporter Knit Scarf',
+      am: 'የበርበሬዎቹ ደጋፊዎች ሹራብ ሻርፕ',
+      om: 'Hagooggii Deggartoota Berberewochu',
+    },
+    description: {
+      en: 'Double-sided woven jacquard acrylic fan scarf with fringed edges.',
+      am: 'ባለ ሁለት ገጽ የሀላባ ከተማ ደጋፊዎች ሻርፕ።',
+      om: 'Hagooggii bareedaa deggartoota Halabaa.',
+    },
+    price: 650,
+    imageUrl: 'https://images.unsplash.com/photo-1520903920243-00d872a2d1c9?auto=format&fit=crop&w=800&q=80',
+    availableSizes: ['One Size'],
+    category: 'ACCESSORY',
+    inStock: true,
+    featured: false,
+  },
+  {
+    id: 'jacket-anthem-pro',
+    name: {
+      en: 'Halaba Anthem Warm-Up Jacket',
+      am: 'የሀላባ ከተማ ሞቃት የስፖርት ጃኬት',
+      om: 'Jaakkeettii Shaakalaa Halabaa',
+    },
+    description: {
+      en: 'Official player walkout anthem jacket with full zip and water-repellent finish.',
+      am: 'ተጫዋቾች ወደ ሜዳ ሲገቡ የሚለብሱት ኦፊሴላዊ ሞቃት ጃኬት።',
+      om: 'Jaakkeettii taphattoonni yeroo dirreetti seenan uffatan.',
+    },
+    price: 2400,
+    imageUrl: 'https://images.unsplash.com/photo-1548883354-7622d03aca27?auto=format&fit=crop&w=800&q=80',
+    availableSizes: ['S', 'M', 'L', 'XL'],
+    category: 'KIT',
+    inStock: true,
+    featured: false,
+  },
+];
+
+const devProductsCatalog = new Map<string, DevShopProduct>(
+  DEFAULT_DEV_SHOP_PRODUCTS.map((p) => [p.id, p])
+);
+
+interface DevSalesAccount {
+  id: string;
+  username: string;
+  displayName: string;
+  passwordHash: string;
+  isActive: boolean;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+  lastLoginAt: string | null;
+}
+
+interface DevSalesSession {
+  tokenHash: string;
+  accountId: string;
+  username: string;
+  displayName: string;
+  expiresAt: string;
+}
+
+const devSalesAccounts = new Map<string, DevSalesAccount>();
+const devSalesSessions = new Map<string, DevSalesSession>();
+const devSalesNotificationAcks = new Map<string, string>(); // orderId -> acknowledgedAt ISO
 
 interface PendingTransaction {
   id: string;
@@ -174,14 +315,20 @@ function createExpressRateLimiter(scope: string, maxRequests: number, windowMs: 
   };
 }
 
-async function isAdminBearerRequest(req: Request): Promise<{ ok: boolean; status: number; error?: string }> {
-  const authHeader = req.headers.authorization;
+async function isAdminBearerRequest(
+  req: Request
+): Promise<{ ok: boolean; status: number; error?: string; email?: string }> {
+  const rawAuth = req.headers.authorization;
+  const authHeader = Array.isArray(rawAuth) ? rawAuth[0] : rawAuth;
   if (!authHeader) {
     return { ok: false, status: 401, error: 'Authentication required. Missing Authorization header.' };
   }
-  const match = authHeader.match(/^Bearer\s+(\S+)$/i);
+  const match = String(authHeader).match(/^Bearer\s+(\S+)$/i);
   if (!match) {
     return { ok: false, status: 401, error: 'Invalid Authorization header format.' };
+  }
+  if (match[1].startsWith(SALES_TOKEN_PREFIX)) {
+    return { ok: false, status: 403, error: 'Forbidden: Sales accounts cannot access Club Administrator endpoints.' };
   }
   try {
     const verified = await verifyFirebaseIdToken(match[1]);
@@ -191,7 +338,7 @@ async function isAdminBearerRequest(req: Request): Promise<{ ok: boolean; status
     if (!isAuthorizedClubAdmin(verified.user)) {
       return { ok: false, status: 403, error: 'Forbidden: Administrator privileges are required.' };
     }
-    return { ok: true, status: 200 };
+    return { ok: true, status: 200, email: verified.user.email || verified.user.uid };
   } catch {
     return { ok: false, status: 401, error: 'Token verification failed.' };
   }
@@ -205,6 +352,112 @@ async function requireExpressAdminAuth(req: Request, res: Response, next: NextFu
       error: result.error,
     });
   }
+  (req as any).adminActorEmail = result.email || 'admin';
+  return next();
+}
+
+async function resolveExpressShopManager(req: Request): Promise<{
+  ok: boolean;
+  status: number;
+  error?: string;
+  actor?: { id: string; username: string; displayName: string; role: 'ADMIN' | 'SALES'; expiresAt?: string };
+}> {
+  const authHeader = req.headers.authorization;
+  if (!authHeader) {
+    return { ok: false, status: 401, error: 'Authentication required. Missing Authorization header.' };
+  }
+  const match = String(authHeader).match(/^Bearer\s+(\S+)$/i);
+  if (!match) {
+    return { ok: false, status: 401, error: 'Invalid Authorization header format.' };
+  }
+  const token = match[1];
+
+  if (token.startsWith(SALES_TOKEN_PREFIX)) {
+    const tokenHash = await sha256HexString(token);
+    const sess = devSalesSessions.get(tokenHash);
+    if (!sess) {
+      return { ok: false, status: 401, error: 'Sales session has expired or been signed out.' };
+    }
+    const now = new Date().toISOString();
+    if (sess.expiresAt <= now) {
+      devSalesSessions.delete(tokenHash);
+      return { ok: false, status: 401, error: 'Sales session expired. Please sign in again.' };
+    }
+    if (sess.accountId !== 'env-sales') {
+      const account = devSalesAccounts.get(sess.accountId);
+      if (!account || !account.isActive) {
+        devSalesSessions.delete(tokenHash);
+        return { ok: false, status: 403, error: 'Sales account is disabled or removed.' };
+      }
+      return {
+        ok: true,
+        status: 200,
+        actor: {
+          id: account.id,
+          username: account.username,
+          displayName: account.displayName,
+          role: 'SALES',
+          expiresAt: sess.expiresAt,
+        },
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      actor: {
+        id: sess.accountId,
+        username: sess.username,
+        displayName: sess.displayName,
+        role: 'SALES',
+        expiresAt: sess.expiresAt,
+      },
+    };
+  }
+
+  try {
+    const verified = await verifyFirebaseIdToken(token);
+    if (!verified.ok || !verified.user) {
+      return { ok: false, status: 401, error: verified.reason || 'Invalid authentication token.' };
+    }
+    if (isAuthorizedClubAdmin(verified.user)) {
+      const email = verified.user.email || verified.user.uid;
+      return {
+        ok: true,
+        status: 200,
+        actor: { id: verified.user.uid, username: email, displayName: email, role: 'ADMIN' },
+      };
+    }
+    if (
+      isAuthorizedSalesUser(verified.user, {
+        SALES_EMAILS: process.env.SALES_EMAILS,
+      } as any)
+    ) {
+      const email = verified.user.email || verified.user.uid;
+      return {
+        ok: true,
+        status: 200,
+        actor: { id: verified.user.uid, username: email, displayName: email, role: 'SALES' },
+      };
+    }
+    return {
+      ok: false,
+      status: 403,
+      error: 'Forbidden: Shop Sales Manager or Administrator privileges are required.',
+    };
+  } catch {
+    return { ok: false, status: 401, error: 'Token verification failed.' };
+  }
+}
+
+async function requireExpressShopManagerAuth(req: Request, res: Response, next: NextFunction) {
+  const result = await resolveExpressShopManager(req);
+  if (!result.ok || !result.actor) {
+    return res.status(result.status).json({
+      success: false,
+      error: result.error,
+    });
+  }
+  (req as any).shopActor = result.actor;
   return next();
 }
 
@@ -427,11 +680,15 @@ async function startServer() {
       // Fall through to local catalog only when in local sandbox mode
     }
 
-    if (!isChapaConfigured && LOCAL_DEV_SHOP_CATALOG[itemId]) {
+    if (!isChapaConfigured && devProductsCatalog.has(itemId)) {
+      const devProd = devProductsCatalog.get(itemId)!;
+      if (!devProd.inStock) {
+        return { ok: false, status: 400, error: 'Selected shop product is currently out of stock.' };
+      }
       return {
         ok: true,
-        name: LOCAL_DEV_SHOP_CATALOG[itemId].name,
-        price: LOCAL_DEV_SHOP_CATALOG[itemId].price,
+        name: devProd.name.en || 'Halaba FC Merchandise',
+        price: devProd.price,
       };
     }
 
@@ -1182,9 +1439,431 @@ async function startServer() {
   }
 
   /**
-   * GET /api/shop-orders (Admin Authenticated Only)
+   * GET /api/products & POST /api/products (Express local dev parity)
    */
-  app.get('/api/shop-orders', requireExpressAdminAuth, (_req: Request, res: Response) => {
+  app.get('/api/products', (_req: Request, res: Response) => {
+    const products = Array.from(devProductsCatalog.values());
+    products.sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
+    return res.json({
+      success: true,
+      configured: true,
+      source: 'express-dev',
+      count: products.length,
+      products,
+    });
+  });
+
+  app.get('/api/products/:id', (req: Request, res: Response) => {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const found = id ? devProductsCatalog.get(id) : undefined;
+    if (!found) {
+      return res.status(404).json({ success: false, error: 'Product not found.' });
+    }
+    return res.json({ success: true, configured: true, product: found });
+  });
+
+  const upsertExpressDevProduct = (raw: Record<string, unknown>, idOverride?: string): DevShopProduct | { error: string } => {
+    const id =
+      idOverride ||
+      (typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : `shop-${Date.now()}`);
+    if (!/^[a-zA-Z0-9._-]{1,128}$/.test(id)) {
+      return { error: 'Invalid product ID.' };
+    }
+    const name = normalizeLocalizedText(raw.name, '');
+    if (!name.en && !name.am && !name.om) {
+      return { error: 'Product name is required.' };
+    }
+    const description = normalizeLocalizedText(raw.description, name.en);
+    const rawPrice = Number(raw.price);
+    if (!Number.isFinite(rawPrice) || rawPrice <= 0) {
+      return { error: 'Product price must be greater than 0 ETB.' };
+    }
+    const price = Math.round(rawPrice * 100) / 100;
+    if (price <= 0) {
+      return { error: 'Product price must be greater than 0 ETB.' };
+    }
+    const rawImg = cleanString(raw.imageUrl, 900000);
+    let imageUrl = '';
+    if (rawImg) {
+      const safe = sanitizeImageUrl(rawImg, 900000);
+      if (!safe) return { error: 'Invalid product imageUrl scheme or format.' };
+      imageUrl = safe;
+    }
+    const availableSizes = Array.isArray(raw.availableSizes)
+      ? raw.availableSizes.map((s) => String(s).trim()).filter(Boolean)
+      : ['S', 'M', 'L', 'XL'];
+    const rawCat = typeof raw.category === 'string' ? raw.category.trim().toUpperCase() : 'JERSEY';
+    const category =
+      rawCat === 'KIT' || rawCat === 'ACCESSORY' ? (rawCat as 'KIT' | 'ACCESSORY') : 'JERSEY';
+
+    const saved: DevShopProduct = {
+      id,
+      name,
+      description,
+      price,
+      imageUrl,
+      availableSizes: availableSizes.length > 0 ? availableSizes : ['S', 'M', 'L', 'XL'],
+      category,
+      inStock: raw.inStock !== undefined ? Boolean(toDbBool(raw.inStock)) : true,
+      featured: raw.featured !== undefined ? Boolean(toDbBool(raw.featured)) : false,
+    };
+    devProductsCatalog.set(id, saved);
+    return saved;
+  };
+
+  app.post('/api/products', requireExpressShopManagerAuth, (req: Request, res: Response) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    if (body.action === 'reset' && Array.isArray(body.products)) {
+      let restored = 0;
+      for (const item of body.products.slice(0, 100)) {
+        if (!item || typeof item !== 'object') continue;
+        const result = upsertExpressDevProduct(item as Record<string, unknown>);
+        if (!('error' in result)) restored++;
+      }
+      return res.json({ success: true, configured: true, restored });
+    }
+    const result = upsertExpressDevProduct(body);
+    if ('error' in result) {
+      return res.status(400).json({ success: false, error: result.error });
+    }
+    return res.status(201).json({ success: true, configured: true, product: result });
+  });
+
+  const handleExpressProductUpdate = (req: Request, res: Response) => {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const existing = id ? devProductsCatalog.get(id) : undefined;
+    const merged = { ...(existing || {}), ...((req.body || {}) as Record<string, unknown>), id };
+    const result = upsertExpressDevProduct(merged, id);
+    if ('error' in result) {
+      return res.status(400).json({ success: false, error: result.error });
+    }
+    return res.json({ success: true, configured: true, product: result });
+  };
+  app.put('/api/products/:id', requireExpressShopManagerAuth, handleExpressProductUpdate);
+  app.patch('/api/products/:id', requireExpressShopManagerAuth, handleExpressProductUpdate);
+
+  app.delete('/api/products/:id', requireExpressShopManagerAuth, (req: Request, res: Response) => {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    if (id) devProductsCatalog.delete(id);
+    return res.json({ success: true, configured: true, deletedId: id });
+  });
+
+  /**
+   * Sales Manager Authentication & Account Provisioning (Express Dev Parity)
+   */
+  const salesLoginRateLimit = createExpressRateLimiter('sales-login', 10, 60_000);
+  app.post('/api/sales/auth/login', salesLoginRateLimit, async (req: Request, res: Response) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const username = normalizeSalesUsername(body.username ?? body.email);
+    const password = typeof body.password === 'string' ? body.password : '';
+    if (!username || !password) {
+      return res.status(400).json({
+        success: false,
+        error: 'Valid sales username/email and password are required.',
+      });
+    }
+
+    let matchedAccount: DevSalesAccount | undefined;
+    devSalesAccounts.forEach((acc) => {
+      if (acc.username.toLowerCase() === username) {
+        matchedAccount = acc;
+      }
+    });
+
+    let identity: { id: string; username: string; displayName: string; fromDb: boolean } | null = null;
+    if (matchedAccount) {
+      const valid = await verifySalesPassword(password, matchedAccount.passwordHash);
+      if (!valid) {
+        return res.status(401).json({ success: false, error: 'Invalid sales username or password.' });
+      }
+      if (!matchedAccount.isActive) {
+        return res.status(403).json({
+          success: false,
+          error: 'This sales account is currently disabled by club administration.',
+        });
+      }
+      identity = {
+        id: matchedAccount.id,
+        username: matchedAccount.username,
+        displayName: matchedAccount.displayName,
+        fromDb: true,
+      };
+    } else {
+      const envUsername = normalizeSalesUsername(process.env.SALES_LOGIN_EMAIL);
+      const envPassword = process.env.SALES_LOGIN_PASSWORD || '';
+      if (
+        envUsername &&
+        envPassword &&
+        constantTimeEqualStrings(username, envUsername) &&
+        constantTimeEqualStrings(password, envPassword)
+      ) {
+        identity = {
+          id: 'env-sales',
+          username: envUsername,
+          displayName: 'Shop Sales Manager',
+          fromDb: false,
+        };
+      }
+    }
+
+    if (!identity) {
+      return res.status(401).json({ success: false, error: 'Invalid sales username or password.' });
+    }
+
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + SALES_SESSION_TTL_MS).toISOString();
+    const token = generateSalesBearerToken();
+    const tokenHash = await sha256HexString(token);
+
+    devSalesSessions.set(tokenHash, {
+      tokenHash,
+      accountId: identity.id,
+      username: identity.username,
+      displayName: identity.displayName,
+      expiresAt,
+    });
+    if (identity.fromDb && matchedAccount) {
+      matchedAccount.lastLoginAt = now.toISOString();
+    }
+
+    return res.json({
+      success: true,
+      token,
+      expiresAt,
+      account: {
+        id: identity.id,
+        username: identity.username,
+        displayName: identity.displayName,
+        role: 'SALES',
+      },
+    });
+  });
+
+  app.get('/api/sales/auth/me', requireExpressShopManagerAuth, (req: Request, res: Response) => {
+    const actor = (req as any).shopActor;
+    return res.json({
+      success: true,
+      authenticated: true,
+      account: actor,
+    });
+  });
+
+  app.post('/api/sales/auth/logout', async (req: Request, res: Response) => {
+    const authHeader = req.headers.authorization || '';
+    const match = String(authHeader).match(/^Bearer\s+(\S+)$/i);
+    if (match && match[1].startsWith(SALES_TOKEN_PREFIX)) {
+      const tokenHash = await sha256HexString(match[1]);
+      devSalesSessions.delete(tokenHash);
+    }
+    return res.json({ success: true });
+  });
+
+  app.get('/api/sales/account', requireExpressAdminAuth, (_req: Request, res: Response) => {
+    const envUsername = normalizeSalesUsername(process.env.SALES_LOGIN_EMAIL);
+    const envConfigured = Boolean(
+      envUsername && process.env.SALES_LOGIN_PASSWORD && process.env.SALES_LOGIN_PASSWORD.length >= 8
+    );
+    const accounts = Array.from(devSalesAccounts.values()).map((acc) => ({
+      id: acc.id,
+      username: acc.username,
+      displayName: acc.displayName,
+      isActive: acc.isActive,
+      createdBy: acc.createdBy,
+      createdAt: acc.createdAt,
+      updatedAt: acc.updatedAt,
+      lastLoginAt: acc.lastLoginAt,
+    }));
+    return res.json({
+      success: true,
+      accounts,
+      envFallbackConfigured: envConfigured,
+      envFallbackUsername: envConfigured ? envUsername : null,
+    });
+  });
+
+  app.put('/api/sales/account', requireExpressAdminAuth, async (req: Request, res: Response) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const username = normalizeSalesUsername(body.username ?? body.email);
+    if (!username) {
+      return res.status(400).json({
+        success: false,
+        error: 'Sales username or email must be 3-100 safe characters (letters, numbers, . _ @ -).',
+      });
+    }
+    const displayName = cleanString(body.displayName, 80) || 'Shop Sales Manager';
+    const isActive = body.isActive === undefined ? true : Boolean(body.isActive);
+    const requestedId = cleanString(body.id, 128);
+    const rawPassword = typeof body.password === 'string' ? body.password : '';
+    const now = new Date().toISOString();
+    const actorEmail = (req as any).adminActorEmail || 'admin';
+
+    let existing: DevSalesAccount | undefined;
+    if (requestedId && devSalesAccounts.has(requestedId)) {
+      existing = devSalesAccounts.get(requestedId);
+    } else {
+      devSalesAccounts.forEach((acc) => {
+        if (acc.username.toLowerCase() === username) existing = acc;
+      });
+    }
+
+    if (existing) {
+      let nextHash = existing.passwordHash;
+      let revokeSessions = !isActive;
+      if (rawPassword.length > 0) {
+        const pwCheck = validateSalesPasswordStrength(rawPassword);
+        if (!pwCheck.ok || !pwCheck.password) {
+          return res.status(400).json({ success: false, error: pwCheck.error });
+        }
+        nextHash = await hashSalesPassword(pwCheck.password);
+        revokeSessions = true;
+      }
+      existing.username = username;
+      existing.displayName = displayName;
+      existing.passwordHash = nextHash;
+      existing.isActive = isActive;
+      existing.updatedAt = now;
+      if (revokeSessions) {
+        devSalesSessions.forEach((sess, key) => {
+          if (sess.accountId === existing!.id) devSalesSessions.delete(key);
+        });
+      }
+      return res.json({
+        success: true,
+        account: {
+          id: existing.id,
+          username: existing.username,
+          displayName: existing.displayName,
+          isActive: existing.isActive,
+          createdBy: existing.createdBy,
+          createdAt: existing.createdAt,
+          updatedAt: existing.updatedAt,
+          lastLoginAt: existing.lastLoginAt,
+        },
+      });
+    }
+
+    const pwCheck = validateSalesPasswordStrength(rawPassword);
+    if (!pwCheck.ok || !pwCheck.password) {
+      return res.status(400).json({ success: false, error: pwCheck.error });
+    }
+    const id = `sales-${crypto.randomUUID()}`;
+    const created: DevSalesAccount = {
+      id,
+      username,
+      displayName,
+      passwordHash: await hashSalesPassword(pwCheck.password),
+      isActive,
+      createdBy: actorEmail,
+      createdAt: now,
+      updatedAt: now,
+      lastLoginAt: null,
+    };
+    devSalesAccounts.set(id, created);
+    return res.json({
+      success: true,
+      account: {
+        id: created.id,
+        username: created.username,
+        displayName: created.displayName,
+        isActive: created.isActive,
+        createdBy: created.createdBy,
+        createdAt: created.createdAt,
+        updatedAt: created.updatedAt,
+        lastLoginAt: created.lastLoginAt,
+      },
+    });
+  });
+
+  app.delete('/api/sales/account', requireExpressAdminAuth, (req: Request, res: Response) => {
+    const id = typeof req.query.id === 'string' ? req.query.id.trim() : '';
+    if (!id) {
+      return res.status(400).json({ success: false, error: 'Query parameter id is required.' });
+    }
+    devSalesSessions.forEach((sess, key) => {
+      if (sess.accountId === id) devSalesSessions.delete(key);
+    });
+    const deleted = devSalesAccounts.delete(id);
+    return res.json({ success: true, deleted });
+  });
+
+  /**
+   * GET /api/sales/notifications & POST /api/sales/notifications/ack
+   */
+  app.get('/api/sales/notifications', requireExpressShopManagerAuth, (_req: Request, res: Response) => {
+    const notifications: any[] = [];
+    pendingTransactions.forEach((tx) => {
+      if (tx.type === 'SHOP_ORDER' && tx.status === 'PAID') {
+        const acknowledgedAt = devSalesNotificationAcks.get(tx.id);
+        notifications.push({
+          id: tx.id,
+          tx_ref: tx.tx_ref,
+          orderNumber: tx.referenceNumber || tx.tx_ref,
+          itemId: tx.shopOrderDetails?.itemId || 'unknown',
+          itemName: tx.shopOrderDetails?.itemName || 'Halaba FC Jersey',
+          quantity: tx.shopOrderDetails?.quantity || 1,
+          size: tx.shopOrderDetails?.size || 'Standard',
+          amount: Number(tx.amount),
+          fullName: tx.fullName,
+          phone: tx.phone,
+          city: tx.shopOrderDetails?.city || tx.cityOrRegion,
+          streetAddress: tx.shopOrderDetails?.streetAddress || '',
+          orderStatus: tx.fulfillmentStatus === 'DELIVERED' ? 'DELIVERED' : 'PAID',
+          paidAt: tx.verifiedAt || tx.updatedAt || tx.createdAt,
+          isRead: Boolean(acknowledgedAt),
+          ...(acknowledgedAt ? { acknowledgedAt } : {}),
+        });
+      }
+    });
+    notifications.sort((a, b) => (b.paidAt || '').localeCompare(a.paidAt || ''));
+    const unreadCount = notifications.filter((n) => !n.isRead).length;
+    const pendingDeliveryCount = notifications.filter((n) => n.orderStatus === 'PAID').length;
+    return res.json({
+      success: true,
+      unreadCount,
+      pendingDeliveryCount,
+      totalPaidCount: notifications.length,
+      notifications,
+    });
+  });
+
+  app.post('/api/sales/notifications/ack', requireExpressShopManagerAuth, (req: Request, res: Response) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const now = new Date().toISOString();
+    if (body.markAll === true) {
+      pendingTransactions.forEach((tx) => {
+        if (tx.type === 'SHOP_ORDER' && tx.status === 'PAID' && !devSalesNotificationAcks.has(tx.id)) {
+          devSalesNotificationAcks.set(tx.id, now);
+        }
+      });
+      return res.json({ success: true, acknowledgedAll: true, acknowledgedAt: now });
+    }
+    const orderId = typeof body.orderId === 'string' ? body.orderId.trim() : '';
+    if (!orderId) {
+      return res.status(400).json({ success: false, error: 'A valid orderId or markAll flag is required.' });
+    }
+    let matched: PendingTransaction | undefined;
+    pendingTransactions.forEach((tx) => {
+      if (
+        tx.type === 'SHOP_ORDER' &&
+        (tx.id === orderId || tx.tx_ref === orderId || tx.referenceNumber === orderId)
+      ) {
+        matched = tx;
+      }
+    });
+    if (!matched) {
+      return res.status(404).json({ success: false, error: 'Paid shop order not found.' });
+    }
+    if (matched.status !== 'PAID') {
+      return res.status(409).json({ success: false, error: 'Only verified PAID shop orders can be acknowledged.' });
+    }
+    devSalesNotificationAcks.set(matched.id, now);
+    return res.json({ success: true, orderId: matched.id, tx_ref: matched.tx_ref, acknowledgedAt: now });
+  });
+
+  /**
+   * GET /api/shop-orders (Sales Manager or Admin Authenticated)
+   */
+  app.get('/api/shop-orders', requireExpressShopManagerAuth, (_req: Request, res: Response) => {
     const orders: any[] = [];
     pendingTransactions.forEach((tx) => {
       if (tx.type === 'SHOP_ORDER') {
@@ -1196,7 +1875,7 @@ async function startServer() {
   });
 
   /**
-   * PATCH / PUT /api/shop-orders/:id (Admin Authenticated Only)
+   * PATCH / PUT /api/shop-orders/:id (Sales Manager or Admin Authenticated)
    */
   const handleExpressShopOrderStatusUpdate = (req: Request, res: Response) => {
     const identifier = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
@@ -1227,8 +1906,8 @@ async function startServer() {
     pendingTransactions.set(matched.tx_ref, matched);
     return res.json({ success: true, order: formatExpressShopOrder(matched) });
   };
-  app.patch('/api/shop-orders/:id', requireExpressAdminAuth, handleExpressShopOrderStatusUpdate);
-  app.put('/api/shop-orders/:id', requireExpressAdminAuth, handleExpressShopOrderStatusUpdate);
+  app.patch('/api/shop-orders/:id', requireExpressShopManagerAuth, handleExpressShopOrderStatusUpdate);
+  app.put('/api/shop-orders/:id', requireExpressShopManagerAuth, handleExpressShopOrderStatusUpdate);
 
   /**
    * GET /api/donations (Admin Authenticated Only)
@@ -1659,6 +2338,8 @@ async function startServer() {
       vite.warmupRequest('/src/pages/ContactPage.tsx'),
       vite.warmupRequest('/src/pages/MembershipPage.tsx'),
       vite.warmupRequest('/src/pages/CertificateVerifyPage.tsx'),
+      vite.warmupRequest('/src/pages/AdminPage.tsx'),
+      vite.warmupRequest('/src/pages/SalesPage.tsx'),
     ]);
     app.use(vite.middlewares);
   }

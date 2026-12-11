@@ -76,6 +76,7 @@ const MembershipPage = lazyWithRetry(() => import('./pages/MembershipPage').then
 const AboutPage = lazyWithRetry(() => import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })));
 const ContactPage = lazyWithRetry(() => import('./pages/ContactPage').then((m) => ({ default: m.ContactPage })));
 const AdminPage = lazyWithRetry(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
+const SalesPage = lazyWithRetry(() => import('./pages/SalesPage').then((m) => ({ default: m.SalesPage })));
 const ShopPage = lazyWithRetry(() => import('./pages/ShopPage').then((m) => ({ default: m.ShopPage })));
 const CertificateVerifyPage = lazyWithRetry(() => import('./pages/CertificateVerifyPage').then((m) => ({ default: m.CertificateVerifyPage })));
 
@@ -390,6 +391,7 @@ const MainApp: React.FC = () => {
           {currentPage === 'about' && <AboutPage />}
           {currentPage === 'contact' && <ContactPage />}
           {currentPage === 'admin' && <AdminPage />}
+          {currentPage === 'sales' && <SalesPage />}
           {currentPage === 'verify-certificate' && <CertificateVerifyPage />}
         </Suspense>
       </main>

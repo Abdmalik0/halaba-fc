@@ -151,6 +151,17 @@ export const Footer: React.FC = () => {
                   {t.navAdmin} {t.authorizedStaff}
                 </a>
               </li>
+              <li>
+                <a
+                  href={getPageHref('sales')}
+                  rel="nofollow"
+                  onClick={(e) => handleNav('sales', e)}
+                  className="hover:text-emerald-400 transition-colors flex items-center gap-2 text-neutral-400 text-xs"
+                >
+                  <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full" />
+                  {language === 'am' ? 'የሱቅ ሽያጭ ፖርታል' : language === 'om' ? 'Poortaalii Gurgurtaa Suuqii' : 'Shop Sales Portal (/sales)'}
+                </a>
+              </li>
             </ul>
           </div>
 

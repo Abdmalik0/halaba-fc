@@ -4,7 +4,8 @@
  * Firebase claims (iss, aud, exp, iat, sub), and enforces club administrator authorization.
  */
 
-import { CloudflareEnv, errorResponse, getAuthenticatedCorsHeaders } from './d1';
+import { CloudflareEnv, D1Database, ensureDb, errorResponse, getAuthenticatedCorsHeaders } from './d1';
+import { SALES_TOKEN_PREFIX, authenticateSalesBearerToken } from './salesAuth';
 
 const DEFAULT_FIREBASE_PROJECT_ID = 'halabafc';
 const GOOGLE_SECURETOKEN_JWKS_URL =
@@ -248,6 +249,170 @@ export interface AdminAuthResult {
   response?: Response;
 }
 
+function getAuthorizedSalesEmails(env?: CloudflareEnv): Set<string> {
+  const allowed = new Set<string>();
+  if (env?.SALES_EMAILS) {
+    for (const raw of env.SALES_EMAILS.split(',')) {
+      const clean = raw.trim().toLowerCase();
+      if (clean) allowed.add(clean);
+    }
+  }
+  return allowed;
+}
+
+export function isAuthorizedSalesUser(user: VerifiedFirebaseUser, env?: CloudflareEnv): boolean {
+  const firebaseInfo = user.claims.firebase as Record<string, unknown> | undefined;
+  if (firebaseInfo && firebaseInfo.sign_in_provider === 'anonymous') {
+    return false;
+  }
+
+  if (user.claims.role === 'sales' || user.claims.sales === true) {
+    return true;
+  }
+
+  if (user.email && getAuthorizedSalesEmails(env).has(user.email)) {
+    return true;
+  }
+
+  return false;
+}
+
+export interface ShopManagerActor {
+  role: 'ADMIN' | 'SALES';
+  id: string;
+  username: string;
+  displayName: string;
+  expiresAt?: string;
+}
+
+export interface ShopManagerAuthResult {
+  ok: boolean;
+  actor?: ShopManagerActor;
+  user?: VerifiedFirebaseUser;
+  response?: Response;
+}
+
+/**
+ * Authorizes either a Club Administrator (Firebase Admin token) OR an authenticated
+ * Shop Sales Manager (scoped Sales session bearer token or Firebase Sales user).
+ * Admin-only endpoints MUST continue calling requireAdminAuth().
+ */
+export async function requireShopManagerAuth(
+  request: Request,
+  env?: CloudflareEnv,
+  dbOverride?: D1Database | null
+): Promise<ShopManagerAuthResult> {
+  const headers = getAuthenticatedCorsHeaders(request, env);
+  const authHeader = request.headers.get('Authorization');
+
+  if (!authHeader) {
+    return {
+      ok: false,
+      response: errorResponse('Authentication required. Missing Authorization header.', 401, headers),
+    };
+  }
+
+  const match = authHeader.match(/^Bearer\s+(\S+)$/i);
+  if (!match) {
+    return {
+      ok: false,
+      response: errorResponse('Invalid Authorization header format. Expected Bearer token.', 401, headers),
+    };
+  }
+
+  const token = match[1];
+
+  if (token.startsWith(SALES_TOKEN_PREFIX)) {
+    const db = dbOverride || ensureDb(env);
+    if (!db) {
+      return {
+        ok: false,
+        response: errorResponse('D1 database binding is unavailable for sales session check.', 503, headers),
+      };
+    }
+
+    try {
+      const salesCheck = await authenticateSalesBearerToken(db, token);
+      if (!salesCheck.ok || !salesCheck.session) {
+        return {
+          ok: false,
+          response: errorResponse(salesCheck.reason || 'Invalid sales session.', salesCheck.status || 401, headers),
+        };
+      }
+
+      return {
+        ok: true,
+        actor: {
+          role: 'SALES',
+          id: salesCheck.session.accountId,
+          username: salesCheck.session.username,
+          displayName: salesCheck.session.displayName,
+          expiresAt: salesCheck.session.expiresAt,
+        },
+      };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Sales session verification failed.';
+      return {
+        ok: false,
+        response: errorResponse(msg, 401, headers),
+      };
+    }
+  }
+
+  try {
+    const verified = await verifyFirebaseIdToken(token, env);
+    if (!verified.ok || !verified.user) {
+      return {
+        ok: false,
+        response: errorResponse(verified.reason || 'Invalid authentication token.', 401, headers),
+      };
+    }
+
+    if (isAuthorizedClubAdmin(verified.user, env)) {
+      const email = verified.user.email || verified.user.uid;
+      return {
+        ok: true,
+        user: verified.user,
+        actor: {
+          role: 'ADMIN',
+          id: verified.user.uid,
+          username: email,
+          displayName: email,
+        },
+      };
+    }
+
+    if (isAuthorizedSalesUser(verified.user, env)) {
+      const email = verified.user.email || verified.user.uid;
+      return {
+        ok: true,
+        user: verified.user,
+        actor: {
+          role: 'SALES',
+          id: verified.user.uid,
+          username: email,
+          displayName: email,
+        },
+      };
+    }
+
+    return {
+      ok: false,
+      response: errorResponse(
+        'Forbidden: Shop Sales Manager or Administrator privileges are required.',
+        403,
+        headers
+      ),
+    };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Token verification failed.';
+    return {
+      ok: false,
+      response: errorResponse(msg, 401, headers),
+    };
+  }
+}
+
 export async function requireAdminAuth(
   request: Request,
   env?: CloudflareEnv
@@ -267,6 +432,17 @@ export async function requireAdminAuth(
     return {
       ok: false,
       response: errorResponse('Invalid Authorization header format. Expected Bearer token.', 401, headers),
+    };
+  }
+
+  if (match[1].startsWith(SALES_TOKEN_PREFIX)) {
+    return {
+      ok: false,
+      response: errorResponse(
+        'Forbidden: Sales accounts cannot access Club Administrator endpoints.',
+        403,
+        headers
+      ),
     };
   }
 

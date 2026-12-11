@@ -68,11 +68,20 @@ export const JerseyCheckoutModal: React.FC = () => {
     ? checkoutItem.description[language] || checkoutItem.description.en
     : checkoutItem.description;
 
-  const totalAmount = checkoutItem.price * quantity;
+  const totalAmount = Math.round(checkoutItem.price * quantity * 100) / 100;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+
+    if (!Number.isFinite(checkoutItem.price) || checkoutItem.price <= 0 || totalAmount <= 0) {
+      setErrorMsg(
+        language === 'am'
+          ? 'የዚህ ምርት ዋጋ ከ0 ብር በላይ መሆን አለበት።'
+          : 'This product must have a valid price greater than 0 ETB before checkout.'
+      );
+      return;
+    }
 
     if (!fullName.trim() || !phone.trim() || !streetAddress.trim() || !city.trim()) {
       setErrorMsg(

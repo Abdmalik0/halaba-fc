@@ -53,10 +53,17 @@ import {
   Calculator,
   Minus,
   Award,
+  KeyRound,
+  Eye,
+  EyeOff,
+  Copy,
+  ExternalLink,
 } from 'lucide-react';
 import { SponsorManager } from '../components/admin/SponsorManager';
+import { adminApiFetchJson } from '../utils/api';
 import { getSafeImageUrl } from '../utils/url';
 import { ACCEPT_RASTER_IMAGES, validateAndProcessImageFile } from '../utils/fileUpload';
+import type { SalesAccountSummary } from '../types';
 
 const LOGIN_GUARD_STORAGE_KEY = 'halaba_admin_login_guard_v1';
 
@@ -216,6 +223,131 @@ export const AdminPage: React.FC = () => {
       void refreshAdminPaymentRecords();
     }
   }, [isAdminLoggedIn, adminTab, refreshAdminPaymentRecords]);
+
+  // Sales Portal Account Management (Admin-only)
+  const [salesAccounts, setSalesAccounts] = useState<SalesAccountSummary[]>([]);
+  const [salesEnvFallback, setSalesEnvFallback] = useState<{ configured: boolean; username: string | null }>({
+    configured: false,
+    username: null,
+  });
+  const [isLoadingSalesAccounts, setIsLoadingSalesAccounts] = useState(false);
+  const [isSavingSalesAccount, setIsSavingSalesAccount] = useState(false);
+  const [deletingSalesAccountId, setDeletingSalesAccountId] = useState<string | null>(null);
+  const [salesEditingId, setSalesEditingId] = useState<string | null>(null);
+  const [salesUsernameInput, setSalesUsernameInput] = useState('');
+  const [salesDisplayNameInput, setSalesDisplayNameInput] = useState('Shop Sales Manager');
+  const [salesPasswordInput, setSalesPasswordInput] = useState('');
+  const [salesShowPassword, setSalesShowPassword] = useState(false);
+  const [salesIsActiveInput, setSalesIsActiveInput] = useState(true);
+  const [salesAccountNotice, setSalesAccountNotice] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const [copiedSalesLink, setCopiedSalesLink] = useState(false);
+
+  const loadSalesAccounts = React.useCallback(async () => {
+    if (!isAdminLoggedIn) return;
+    setIsLoadingSalesAccounts(true);
+    const res = await adminApiFetchJson<{
+      success: boolean;
+      accounts?: SalesAccountSummary[];
+      envFallbackConfigured?: boolean;
+      envFallbackUsername?: string | null;
+    }>('/api/sales/account');
+    setIsLoadingSalesAccounts(false);
+    if (res.ok && res.data?.success) {
+      const list = Array.isArray(res.data.accounts) ? res.data.accounts : [];
+      setSalesAccounts(list);
+      setSalesEnvFallback({
+        configured: Boolean(res.data.envFallbackConfigured),
+        username: res.data.envFallbackUsername || null,
+      });
+      if (list.length > 0 && !salesEditingId && !salesUsernameInput) {
+        setSalesEditingId(list[0].id);
+        setSalesUsernameInput(list[0].username);
+        setSalesDisplayNameInput(list[0].displayName);
+        setSalesIsActiveInput(list[0].isActive);
+      }
+    }
+  }, [isAdminLoggedIn, salesEditingId, salesUsernameInput]);
+
+  useEffect(() => {
+    if (isAdminLoggedIn && adminTab === 'shop') {
+      void loadSalesAccounts();
+    }
+  }, [isAdminLoggedIn, adminTab, loadSalesAccounts]);
+
+  const handleSaveSalesAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSalesAccountNotice(null);
+    const cleanUsername = salesUsernameInput.trim();
+    if (!cleanUsername) {
+      setSalesAccountNotice({ message: 'Enter a sales username or email (e.g. sales@halabacitysc.com).', type: 'error' });
+      return;
+    }
+    if (!salesEditingId && salesPasswordInput.length < 8) {
+      setSalesAccountNotice({ message: 'Password must be at least 8 characters and include letters and numbers.', type: 'error' });
+      return;
+    }
+
+    setIsSavingSalesAccount(true);
+    const res = await adminApiFetchJson<{ success: boolean; account?: SalesAccountSummary }>('/api/sales/account', {
+      method: 'PUT',
+      body: JSON.stringify({
+        ...(salesEditingId ? { id: salesEditingId } : {}),
+        username: cleanUsername,
+        displayName: salesDisplayNameInput.trim() || 'Shop Sales Manager',
+        isActive: salesIsActiveInput,
+        ...(salesPasswordInput.length > 0 ? { password: salesPasswordInput } : {}),
+      }),
+    });
+    setIsSavingSalesAccount(false);
+
+    if (!res.ok || !res.data?.success) {
+      setSalesAccountNotice({
+        message: res.error || 'Could not save sales credentials.',
+        type: 'error',
+      });
+      return;
+    }
+
+    setSalesPasswordInput('');
+    setSalesShowPassword(false);
+    if (res.data.account) {
+      setSalesEditingId(res.data.account.id);
+      setSalesUsernameInput(res.data.account.username);
+      setSalesDisplayNameInput(res.data.account.displayName);
+      setSalesIsActiveInput(res.data.account.isActive);
+    }
+    setSalesAccountNotice({
+      message: `Sales login saved for ${cleanUsername}. Only Shop & Orders are accessible on /sales.`,
+      type: 'success',
+    });
+    void loadSalesAccounts();
+  };
+
+  const handleDeleteSalesAccount = async (accountId: string, username: string) => {
+    if (!window.confirm(`Revoke access and delete the sales login "${username}"?`)) {
+      return;
+    }
+    setDeletingSalesAccountId(accountId);
+    setSalesAccountNotice(null);
+    const res = await adminApiFetchJson<{ success: boolean }>(
+      `/api/sales/account?id=${encodeURIComponent(accountId)}`,
+      { method: 'DELETE' }
+    );
+    setDeletingSalesAccountId(null);
+    if (!res.ok || !res.data?.success) {
+      setSalesAccountNotice({ message: res.error || 'Failed to delete sales login.', type: 'error' });
+      return;
+    }
+    if (salesEditingId === accountId) {
+      setSalesEditingId(null);
+      setSalesUsernameInput('');
+      setSalesDisplayNameInput('Shop Sales Manager');
+      setSalesPasswordInput('');
+      setSalesIsActiveInput(true);
+    }
+    setSalesAccountNotice({ message: `Removed sales login "${username}" and signed out active sessions.`, type: 'success' });
+    void loadSalesAccounts();
+  };
 
   // Shop admin sub-tab & modal states
   const [shopSubTab, setShopSubTab] = useState<'items' | 'orders' | 'donations'>('items');
@@ -768,6 +900,16 @@ export const AdminPage: React.FC = () => {
       return;
     }
 
+    const parsedPrice = Number(shopPrice);
+    const normalizedPrice = Number.isFinite(parsedPrice)
+      ? Math.round(parsedPrice * 100) / 100
+      : NaN;
+    if (!Number.isFinite(normalizedPrice) || normalizedPrice <= 0) {
+      setShopUploadError('Product price must be greater than 0 ETB (0 is not allowed).');
+      setIsSavingShopToFirestore(false);
+      return;
+    }
+
     const payload = {
       name: {
         en: shopNameEn.trim(),
@@ -779,7 +921,7 @@ export const AdminPage: React.FC = () => {
         am: shopDescAm.trim() || shopDescEn.trim(),
         om: shopDescOm.trim() || shopDescEn.trim(),
       },
-      price: Number(shopPrice) || 1000,
+      price: normalizedPrice,
       imageUrl: safeShopImg,
       availableSizes: shopSizes.length > 0 ? shopSizes : ['S', 'M', 'L', 'XL'],
       category: shopCategory,
@@ -1625,6 +1767,242 @@ export const AdminPage: React.FC = () => {
               <span>{shopStatusToast.message}</span>
             </div>
           )}
+
+          {/* Sales Portal (/sales) Dedicated Staff Credentials */}
+          <div className="p-4 sm:p-5 rounded-xl bg-neutral-950 border border-neutral-800 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-neutral-800/80">
+              <div className="flex items-start gap-3">
+                <div className="p-2 rounded-lg bg-neutral-900 border border-neutral-800 text-amber-400 shrink-0">
+                  <KeyRound className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="font-sports font-bold text-base text-white uppercase tracking-wider">
+                    Sales Manager Portal Credentials (/sales)
+                  </h4>
+                  <p className="text-xs text-neutral-400 mt-0.5">
+                    Create dedicated login credentials for the Shop Sales Manager. Sales sessions can only manage shop products, view paid order alerts, and mark deliveries.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const url = typeof window !== 'undefined' ? `${window.location.origin}/sales` : 'https://halabacitysc.com/sales';
+                    void navigator.clipboard?.writeText(url);
+                    setCopiedSalesLink(true);
+                    setTimeout(() => setCopiedSalesLink(false), 2000);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-200 text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>{copiedSalesLink ? 'Copied /sales' : 'Copy /sales URL'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage('sales')}
+                  className="px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <span>Open /sales</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {salesAccountNotice && (
+              <div
+                className={`p-3 rounded-lg border text-xs font-medium flex items-center gap-2 ${
+                  salesAccountNotice.type === 'success'
+                    ? 'bg-emerald-950/60 border-emerald-700/60 text-emerald-300'
+                    : 'bg-red-950/60 border-red-700/60 text-red-300'
+                }`}
+              >
+                {salesAccountNotice.type === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                )}
+                <span>{salesAccountNotice.message}</span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              {/* Active Accounts List */}
+              <div className="lg:col-span-5 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-neutral-300">
+                    Configured Sales Logins ({salesAccounts.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSalesEditingId(null);
+                      setSalesUsernameInput('');
+                      setSalesDisplayNameInput('Shop Sales Manager');
+                      setSalesPasswordInput('');
+                      setSalesIsActiveInput(true);
+                      setSalesAccountNotice(null);
+                    }}
+                    className="text-xs text-amber-400 hover:text-amber-300 font-medium"
+                  >
+                    + New Login
+                  </button>
+                </div>
+
+                {isLoadingSalesAccounts ? (
+                  <div className="p-4 rounded-lg bg-neutral-900 border border-neutral-800 text-xs text-neutral-400 flex items-center gap-2">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Loading sales accounts...</span>
+                  </div>
+                ) : salesAccounts.length === 0 ? (
+                  <div className="p-4 rounded-lg bg-neutral-900 border border-neutral-800 text-xs text-neutral-400 space-y-1">
+                    <p className="text-neutral-200 font-medium">No database sales login configured yet.</p>
+                    <p>
+                      {salesEnvFallback.configured && salesEnvFallback.username
+                        ? `Server fallback username "${salesEnvFallback.username}" is active, or create a persistent account using the form.`
+                        : 'Use the form to set the Shop Sales Manager username and password.'}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {salesAccounts.map((acc) => (
+                      <div
+                        key={acc.id}
+                        className={`p-3 rounded-lg border flex items-center justify-between gap-3 ${
+                          salesEditingId === acc.id
+                            ? 'bg-neutral-900 border-amber-600/60'
+                            : 'bg-neutral-900/60 border-neutral-800'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 text-xs">
+                            <span className="font-semibold text-white truncate">{acc.username}</span>
+                            <span className="text-neutral-500">·</span>
+                            <span className={acc.isActive ? 'text-emerald-400 font-medium' : 'text-red-400 font-medium'}>
+                              {acc.isActive ? 'Active' : 'Disabled'}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-neutral-400 mt-0.5 truncate">
+                            {acc.displayName}
+                            {acc.lastLoginAt
+                              ? ` · Last sign-in ${new Date(acc.lastLoginAt).toLocaleDateString()}`
+                              : ' · Never signed in'}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSalesEditingId(acc.id);
+                              setSalesUsernameInput(acc.username);
+                              setSalesDisplayNameInput(acc.displayName);
+                              setSalesPasswordInput('');
+                              setSalesIsActiveInput(acc.isActive);
+                              setSalesAccountNotice(null);
+                            }}
+                            className="p-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 transition-colors"
+                            title="Edit Sales Credentials"
+                          >
+                            <Edit className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletingSalesAccountId === acc.id}
+                            onClick={() => void handleDeleteSalesAccount(acc.id, acc.username)}
+                            className="p-1.5 rounded-lg bg-red-950/60 hover:bg-red-900/80 text-red-400 border border-red-800/60 transition-colors disabled:opacity-50"
+                            title="Delete & Revoke Sales Login"
+                          >
+                            {deletingSalesAccountId === acc.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Trash2 className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Create / Update Form */}
+              <form onSubmit={handleSaveSalesAccount} className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label className="block text-neutral-400 font-medium mb-1">
+                    Sales Username or Email
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={salesUsernameInput}
+                    onChange={(e) => setSalesUsernameInput(e.target.value)}
+                    placeholder="sales@halabacitysc.com"
+                    className="w-full px-3 py-2 rounded-lg bg-neutral-900 border border-neutral-800 text-white focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-neutral-400 font-medium mb-1">
+                    Display Name
+                  </label>
+                  <input
+                    type="text"
+                    value={salesDisplayNameInput}
+                    onChange={(e) => setSalesDisplayNameInput(e.target.value)}
+                    placeholder="Shop Sales Manager"
+                    className="w-full px-3 py-2 rounded-lg bg-neutral-900 border border-neutral-800 text-white focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-neutral-400 font-medium mb-1">
+                    {salesEditingId ? 'New Password (leave blank to keep current)' : 'Password (8+ chars, letters & numbers)'}
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={salesShowPassword ? 'text' : 'password'}
+                      required={!salesEditingId}
+                      minLength={salesEditingId && salesPasswordInput.length === 0 ? undefined : 8}
+                      value={salesPasswordInput}
+                      onChange={(e) => setSalesPasswordInput(e.target.value)}
+                      placeholder={salesEditingId ? '•••••••• (unchanged)' : 'Enter strong password'}
+                      className="w-full pl-3 pr-9 py-2 rounded-lg bg-neutral-900 border border-neutral-800 text-white focus:border-amber-500 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setSalesShowPassword((prev) => !prev)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-white"
+                      aria-label={salesShowPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {salesShowPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+                <div className="flex items-end justify-between gap-3">
+                  <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-neutral-900 border border-neutral-800 text-neutral-200 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={salesIsActiveInput}
+                      onChange={(e) => setSalesIsActiveInput(e.target.checked)}
+                      className="rounded border-neutral-700 bg-neutral-950 text-emerald-500 focus:ring-emerald-500"
+                    />
+                    <span>Account Active</span>
+                  </label>
+
+                  <button
+                    type="submit"
+                    disabled={isSavingSalesAccount}
+                    className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-60 whitespace-nowrap shrink-0"
+                  >
+                    {isSavingSalesAccount ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Check className="w-3.5 h-3.5" />
+                    )}
+                    <span>{salesEditingId ? 'Update Credentials' : 'Create Sales Login'}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
 
           {/* Subtabs for Shop: Items, Orders, Donations */}
           <div className="flex flex-wrap gap-2">
@@ -3581,10 +3959,14 @@ export const AdminPage: React.FC = () => {
                     <input
                       type="number"
                       required
-                      min="1"
-                      step="10"
+                      min="0.01"
+                      step="any"
+                      inputMode="decimal"
                       value={shopPrice}
-                      onChange={(e) => setShopPrice(e.target.value)}
+                      onChange={(e) => {
+                        setShopPrice(e.target.value);
+                        setShopUploadError(null);
+                      }}
                       placeholder="1800"
                       className="w-full pl-3.5 pr-14 py-2.5 bg-neutral-950 rounded-xl border border-neutral-800 text-white text-base font-sports font-bold focus:outline-none focus:border-emerald-500"
                     />

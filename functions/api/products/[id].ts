@@ -11,7 +11,7 @@ import {
   nowIso,
   parseRequestJson,
 } from '../../../cf-lib/d1';
-import { requireAdminAuth } from '../../../cf-lib/firebaseAuth';
+import { requireShopManagerAuth } from '../../../cf-lib/firebaseAuth';
 import { enforceApiRateLimit } from '../../../cf-lib/rateLimit';
 import { mapProductRow, resolveProductSchema, upsertProductRow } from './index';
 
@@ -55,8 +55,8 @@ export async function onRequestGet(context: PagesContext<{ id: string }>) {
 
 async function handleUpdate(context: PagesContext<{ id: string }>) {
   const headers = getAuthenticatedCorsHeaders(context.request, context.env);
-  const authResult = await requireAdminAuth(context.request, context.env);
-  if (!authResult.ok) return authResult.response;
+  const authResult = await requireShopManagerAuth(context.request, context.env);
+  if (!authResult.ok) return authResult.response!;
 
   const rateLimited = enforceApiRateLimit(context.request, 'products-write', 60, 60_000, headers);
   if (rateLimited) return rateLimited;
@@ -130,8 +130,8 @@ export async function onRequestPatch(context: PagesContext<{ id: string }>) {
 
 export async function onRequestDelete(context: PagesContext<{ id: string }>) {
   const headers = getAuthenticatedCorsHeaders(context.request, context.env);
-  const authResult = await requireAdminAuth(context.request, context.env);
-  if (!authResult.ok) return authResult.response;
+  const authResult = await requireShopManagerAuth(context.request, context.env);
+  if (!authResult.ok) return authResult.response!;
 
   const rateLimited = enforceApiRateLimit(context.request, 'products-write', 60, 60_000, headers);
   if (rateLimited) return rateLimited;
