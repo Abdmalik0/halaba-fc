@@ -2031,6 +2031,48 @@ async function startServer() {
   });
 
   /**
+   * POST /api/admin/clear-records (Admin Authenticated Only)
+   */
+  app.post('/api/admin/clear-records', requireExpressAdminAuth, (req: Request, res: Response) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const clearMemberships = body.memberships !== false;
+    const clearShopOrders = body.shopOrders !== false;
+    const clearDonations = body.donations !== false;
+
+    const clearedTypes: string[] = [];
+    if (clearMemberships) clearedTypes.push('MEMBERSHIP');
+    if (clearShopOrders) clearedTypes.push('SHOP_ORDER');
+    if (clearDonations) clearedTypes.push('DONATION');
+
+    let deletedTransactions = 0;
+    let deletedCertificates = 0;
+    let deletedNotificationAcks = 0;
+
+    pendingTransactions.forEach((tx, key) => {
+      if (clearedTypes.includes(tx.type)) {
+        if (tx.type === 'DONATION' && tx.certificateId) {
+          deletedCertificates++;
+        }
+        pendingTransactions.delete(key);
+        deletedTransactions++;
+      }
+    });
+
+    if (clearShopOrders) {
+      deletedNotificationAcks = devSalesNotificationAcks.size;
+      devSalesNotificationAcks.clear();
+    }
+
+    return res.json({
+      success: true,
+      deletedTransactions,
+      deletedCertificates,
+      deletedNotificationAcks,
+      clearedTypes,
+    });
+  });
+
+  /**
    * GET /api/club-badge
    * Same-origin allowlisted proxy for club crest images and server-side badge lookups.
    */

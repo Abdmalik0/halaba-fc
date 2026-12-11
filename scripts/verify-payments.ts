@@ -53,6 +53,7 @@ import { onRequestGet as salesMeGet } from '../functions/api/sales/auth/me';
 import { onRequestPost as salesLogoutPost } from '../functions/api/sales/auth/logout';
 import { onRequestGet as salesNotificationsGet } from '../functions/api/sales/notifications/index';
 import { onRequestPost as salesNotificationsAckPost } from '../functions/api/sales/notifications/ack';
+import { onRequestPost as adminClearRecordsPost } from '../functions/api/admin/clear-records';
 
 class PaymentTestSqliteD1Database implements D1Database {
   sqlite: DatabaseSync;
@@ -2398,6 +2399,218 @@ async function runTests() {
       );
       assert.equal(deliverRes.status, 200);
       assert.equal(((await deliverRes.json()) as any).order.status, 'DELIVERED');
+    });
+
+    // 22. Admin Clear Test Data endpoint wipes memberships/orders/donations & preserves products/sales logins
+    await test('22. Admin clear-records clears test memberships, shop orders, donations & certificates while keeping catalog and sales logins', async () => {
+      const db = new PaymentTestSqliteD1Database({ withProductsTable: true });
+      const now = new Date().toISOString();
+
+      db.sqlite
+        .prepare(
+          `INSERT INTO products (id, name_json, description_json, price, image_url, available_sizes_json, category, in_stock, featured, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          'clear-preserve-jersey',
+          JSON.stringify({ en: 'Preserve Jersey' }),
+          JSON.stringify({ en: 'Should remain after clear' }),
+          1200,
+          'https://halabacityfc.com/preserve.jpg',
+          JSON.stringify(['M', 'L']),
+          'JERSEY',
+          1,
+          1,
+          now,
+          now
+        );
+
+      await salesAccountPut(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/sales/account', {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${adminToken}`,
+            },
+            body: JSON.stringify({
+              username: 'clear-preserve-seller',
+              displayName: 'Preserve Seller',
+              password: 'PreserveSeller2026!',
+              isActive: true,
+            }),
+          }),
+          db
+        )
+      );
+
+      const salesToken = (
+        (await (
+          await salesLoginPost(
+            makeCtx(
+              new Request('https://halaba-fc.pages.dev/api/sales/auth/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  username: 'clear-preserve-seller',
+                  password: 'PreserveSeller2026!',
+                }),
+              }),
+              db
+            )
+          )
+        ).json()) as any
+      ).token as string;
+
+      const memTx = await seedPendingTx(db, {
+        type: 'MEMBERSHIP',
+        tier: 'STANDARD',
+        fullName: 'Test Member',
+        phone: '0911111111',
+      });
+      const shopTx = await seedPendingTx(db, {
+        type: 'SHOP_ORDER',
+        fullName: 'Test Buyer',
+        phone: '0922222222',
+        shopOrderDetails: {
+          itemId: 'clear-preserve-jersey',
+          itemName: 'Preserve Jersey',
+          size: 'M',
+          quantity: 1,
+          streetAddress: 'Test St',
+          city: 'Halaba Kulito',
+        },
+      });
+      const donTx = await seedPendingTx(db, {
+        type: 'DONATION',
+        amount: 500,
+        fullName: 'Test Donor',
+        phone: '0933333333',
+      });
+
+      fetchHandler = async (input) => {
+        const url = String(input);
+        const txRef = url.split('/').pop() || '';
+        const amt = txRef === shopTx.tx_ref ? '1200' : '500';
+        return new Response(
+          JSON.stringify({
+            status: 'success',
+            data: { status: 'success', tx_ref: txRef, amount: amt, currency: 'ETB' },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      };
+
+      for (const tx of [memTx, shopTx, donTx]) {
+        const vr = await verifyPaymentPost(
+          makeCtx(
+            new Request('https://halaba-fc.pages.dev/api/verify-payment', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ tx_ref: tx.tx_ref, verify_token: tx.verify_token }),
+            }),
+            db
+          )
+        );
+        assert.equal(vr.status, 200);
+      }
+
+      // Verify donation certificate row was created automatically by verification and prepare sales ack
+      const certCountBefore = db.sqlite.prepare('SELECT COUNT(*) AS c FROM donation_certificates').get() as any;
+      assert.equal(certCountBefore.c, 1);
+
+      const shopRow = db.sqlite
+        .prepare(`SELECT id FROM payment_transactions WHERE tx_ref = ?`)
+        .get(shopTx.tx_ref) as any;
+      await salesNotificationsAckPost(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/sales/notifications/ack', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${salesToken}`,
+            },
+            body: JSON.stringify({ orderId: shopRow.id }),
+          }),
+          db
+        )
+      );
+
+      // RBAC checks: unauthenticated -> 401, non-admin -> 403, sales portal token -> 403
+      const unauthRes = await adminClearRecordsPost(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/admin/clear-records', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ memberships: true, shopOrders: true, donations: true }),
+          }),
+          db
+        )
+      );
+      assert.equal(unauthRes.status, 401);
+
+      const nonAdminRes = await adminClearRecordsPost(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/admin/clear-records', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${nonAdminToken}`,
+            },
+            body: JSON.stringify({ memberships: true, shopOrders: true, donations: true }),
+          }),
+          db
+        )
+      );
+      assert.equal(nonAdminRes.status, 403);
+
+      const salesForbiddenRes = await adminClearRecordsPost(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/admin/clear-records', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${salesToken}`,
+            },
+            body: JSON.stringify({ memberships: true, shopOrders: true, donations: true }),
+          }),
+          db
+        )
+      );
+      assert.equal(salesForbiddenRes.status, 403);
+
+      // Admin clears all 3 test record sets
+      const clearRes = await adminClearRecordsPost(
+        makeCtx(
+          new Request('https://halaba-fc.pages.dev/api/admin/clear-records', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${adminToken}`,
+            },
+            body: JSON.stringify({ memberships: true, shopOrders: true, donations: true }),
+          }),
+          db
+        )
+      );
+      assert.equal(clearRes.status, 200);
+      const clearJson = (await clearRes.json()) as any;
+      assert.equal(clearJson.success, true);
+      assert.equal(clearJson.deletedTransactions, 3);
+      assert.equal(clearJson.deletedCertificates, 1);
+      assert.equal(clearJson.deletedNotificationAcks, 1);
+
+      const remainingTx = db.sqlite.prepare('SELECT COUNT(*) AS c FROM payment_transactions').get() as any;
+      const remainingCerts = db.sqlite.prepare('SELECT COUNT(*) AS c FROM donation_certificates').get() as any;
+      const remainingAcks = db.sqlite.prepare('SELECT COUNT(*) AS c FROM sales_notification_acks').get() as any;
+      const remainingProducts = db.sqlite.prepare('SELECT COUNT(*) AS c FROM products').get() as any;
+      const remainingSales = db.sqlite.prepare('SELECT COUNT(*) AS c FROM sales_accounts').get() as any;
+
+      assert.equal(remainingTx.c, 0);
+      assert.equal(remainingCerts.c, 0);
+      assert.equal(remainingAcks.c, 0);
+      assert.equal(remainingProducts.c, 1);
+      assert.equal(remainingSales.c, 1);
     });
 
     console.log('\n-----------------------------------------------------------------');

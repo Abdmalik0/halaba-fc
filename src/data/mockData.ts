@@ -1061,50 +1061,7 @@ export const initialStaff: StaffMember[] = [
   { id: 's6', name: 'Melaku Belachew', role: 'Academy Director & Youth Scout', department: 'Coaching', nationality: 'Ethiopian' },
 ];
 
-export const initialMemberships: MembershipApplication[] = [
-  {
-    id: 'mem-1',
-    referenceNumber: 'HCFC-2026-M8849',
-    fullName: 'Jemal Kedir',
-    dateOfBirth: '1995-04-12',
-    gender: 'Male',
-    phone: '+251 91 144 2209',
-    email: 'jemal.k@example.com',
-    cityOrRegion: 'Halaba Kulito',
-    membershipType: 'PREMIUM',
-    preferredLanguage: 'am',
-    registeredAt: '2026-10-12T14:32:00Z',
-    status: 'APPROVED',
-    notes: 'Long-time season ticket holder.',
-  },
-  {
-    id: 'mem-2',
-    referenceNumber: 'HCFC-2026-M8850',
-    fullName: 'Tirhas Hailu',
-    dateOfBirth: '1998-09-20',
-    gender: 'Female',
-    phone: '+251 92 388 1904',
-    email: 'tirhas.hailu@example.com',
-    cityOrRegion: 'Hawassa',
-    membershipType: 'STANDARD',
-    preferredLanguage: 'en',
-    registeredAt: '2026-10-13T09:15:00Z',
-    status: 'APPROVED',
-  },
-  {
-    id: 'mem-3',
-    referenceNumber: 'HCFC-2026-M8851',
-    fullName: 'Ahmedin Sultan',
-    dateOfBirth: '2001-02-18',
-    gender: 'Male',
-    phone: '+251 93 456 7890',
-    cityOrRegion: 'Halaba Kulito',
-    membershipType: 'SUPPORTER',
-    preferredLanguage: 'am',
-    registeredAt: '2026-10-14T11:40:00Z',
-    status: 'PENDING',
-  },
-];
+export const initialMemberships: MembershipApplication[] = [];
 
 export const initialShopItems: ShopItem[] = [
   {

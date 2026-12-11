@@ -62,6 +62,19 @@ export interface StandingsHistoryEntry {
   teamCount: number;
 }
 
+export interface ClearTestRecordsOptions {
+  memberships?: boolean;
+  shopOrders?: boolean;
+  donations?: boolean;
+}
+
+export interface ClearTestRecordsResult {
+  deletedTransactions: number;
+  deletedCertificates: number;
+  deletedNotificationAcks: number;
+  deletedFirestoreMemberships: number;
+}
+
 export const DEFAULT_STANDINGS_COMPETITION = 'ETHIOPIAN_PREMIER_LEAGUE';
 export const DEFAULT_STANDINGS_SEASON = '2026-2027';
 
@@ -174,6 +187,7 @@ interface ClubContextType {
   isPaymentRecordsLoading: boolean;
   refreshAdminPaymentRecords: () => Promise<void>;
   syncD1MembershipToFirestore: (payment: MembershipPaymentRecord) => Promise<void>;
+  clearTestRecords: (options?: ClearTestRecordsOptions) => Promise<ClearTestRecordsResult>;
 
   // Shop & Merchandise
   shopItems: ShopItem[];
@@ -2063,9 +2077,23 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   // Memberships State & Real-Time Firebase Firestore Integration
-  const [memberships, setMemberships] = useState<MembershipApplication[]>(() =>
-    safeReadStorageJson<MembershipApplication[]>(STORAGE_KEYS.MEMBERSHIPS, initialMemberships)
-  );
+  const [memberships, setMemberships] = useState<MembershipApplication[]>(() => {
+    const cached = safeReadStorageJson<MembershipApplication[]>(STORAGE_KEYS.MEMBERSHIPS, initialMemberships);
+    const legacyDemoIds = new Set(['mem-1', 'mem-2', 'mem-3']);
+    const cleaned = cached.filter((m) => m && !legacyDemoIds.has(m.id));
+    if (cleaned.length !== cached.length) {
+      try {
+        if (cleaned.length === 0) {
+          localStorage.removeItem(STORAGE_KEYS.MEMBERSHIPS);
+        } else {
+          localStorage.setItem(STORAGE_KEYS.MEMBERSHIPS, JSON.stringify(cleaned));
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    return cleaned;
+  });
 
   useEffect(() => {
     // Supporter membership records are admin-only data.
@@ -2082,29 +2110,19 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         const [
           { db, handleFirestoreError, OperationType },
-          { collection, onSnapshot, setDoc, doc, serverTimestamp },
+          { collection, onSnapshot },
         ] = await Promise.all([loadFirebaseModule(), loadFirestoreModule()]);
-        if (!isActive) return;
+        if (!isActive || !isAdminLoggedIn) return;
 
-    if (!isAdminLoggedIn) {
-      return;
-    }
-
-    const membershipsRef = collection(db, 'memberships');
-        unsubscribe = onSnapshot(membershipsRef, async (snapshot) => {
+        const membershipsRef = collection(db, 'memberships');
+        unsubscribe = onSnapshot(membershipsRef, (snapshot) => {
           if (snapshot.empty) {
-            if (isAdminLoggedIn) {
-              const seeded = localStorage.getItem('hcfc_firestore_memberships_seeded');
-              if (!seeded) {
-                try {
-                  for (const m of initialMemberships) {
-                    await setDoc(doc(db, 'memberships', m.id), { ...m, updatedAt: serverTimestamp() });
-                  }
-                  safeWriteStorage('hcfc_firestore_memberships_seeded', 'true');
-                } catch (err) {
-                  console.warn('Could not seed memberships:', err);
-                }
-              }
+            setMemberships([]);
+            try {
+              localStorage.removeItem(STORAGE_KEYS.MEMBERSHIPS);
+              localStorage.removeItem('hcfc_firestore_memberships_seeded');
+            } catch {
+              // Ignore storage errors
             }
             return;
           }
@@ -2130,14 +2148,11 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
               notes: data.notes,
             } as MembershipApplication;
           });
-          if (liveMemberships.length > 0) {
-            setMemberships(liveMemberships);
-            try {
-              localStorage.setItem(STORAGE_KEYS.MEMBERSHIPS, JSON.stringify(liveMemberships));
-              localStorage.setItem('hcfc_firestore_memberships_seeded', 'true');
-            } catch {
-              // Ignore quota errors
-            }
+          setMemberships(liveMemberships);
+          try {
+            localStorage.setItem(STORAGE_KEYS.MEMBERSHIPS, JSON.stringify(liveMemberships));
+          } catch {
+            // Ignore quota errors
           }
         }, (error) => {
           if (typeof navigator !== 'undefined' && !navigator.onLine) return;
@@ -3008,6 +3023,138 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setMemberships(updated);
     safeWriteStorage(STORAGE_KEYS.MEMBERSHIPS, updated);
   };
+
+  const clearTestRecords = useCallback(
+    async (options: ClearTestRecordsOptions = {}): Promise<ClearTestRecordsResult> => {
+      if (!isAdminLoggedInRef.current) {
+        throw new Error('Unauthorized: Administrator privileges required.');
+      }
+
+      const clearMemberships = options.memberships !== false;
+      const clearShopOrders = options.shopOrders !== false;
+      const clearDonations = options.donations !== false;
+
+      if (!clearMemberships && !clearShopOrders && !clearDonations) {
+        return {
+          deletedTransactions: 0,
+          deletedCertificates: 0,
+          deletedNotificationAcks: 0,
+          deletedFirestoreMemberships: 0,
+        };
+      }
+
+      let deletedTransactions = 0;
+      let deletedCertificates = 0;
+      let deletedNotificationAcks = 0;
+      let deletedFirestoreMemberships = 0;
+
+      const apiRes = await adminApiFetchJson<{
+        success: boolean;
+        deletedTransactions?: number;
+        deletedCertificates?: number;
+        deletedNotificationAcks?: number;
+      }>('/api/admin/clear-records', {
+        method: 'POST',
+        body: JSON.stringify({
+          memberships: clearMemberships,
+          shopOrders: clearShopOrders,
+          donations: clearDonations,
+        }),
+      });
+
+      if (!apiRes.ok && !apiRes.isHtmlFallback && !apiRes.isOffline) {
+        throw new Error(apiRes.error || 'Failed to clear server payment records.');
+      }
+
+      if (apiRes.ok && apiRes.data) {
+        deletedTransactions = Number(apiRes.data.deletedTransactions || 0);
+        deletedCertificates = Number(apiRes.data.deletedCertificates || 0);
+        deletedNotificationAcks = Number(apiRes.data.deletedNotificationAcks || 0);
+      }
+
+      if (clearMemberships) {
+        try {
+          const [{ db }, { collection, getDocs, deleteDoc, doc }] = await Promise.all([
+            loadFirebaseModule(),
+            loadFirestoreModule(),
+          ]);
+          const snap = await getDocs(collection(db, 'memberships'));
+          for (const docSnap of snap.docs) {
+            await deleteDoc(doc(db, 'memberships', docSnap.id));
+            deletedFirestoreMemberships += 1;
+          }
+        } catch (err) {
+          console.warn('Firestore memberships clear notice:', err);
+          if (typeof navigator !== 'undefined' && navigator.onLine) {
+            throw err instanceof Error ? err : new Error('Failed to clear Firestore memberships.');
+          }
+        }
+
+        setMemberships([]);
+        setMembershipPayments([]);
+        try {
+          localStorage.removeItem(STORAGE_KEYS.MEMBERSHIPS);
+          localStorage.removeItem('hcfc_firestore_memberships_seeded');
+        } catch {
+          // Ignore storage errors
+        }
+      }
+
+      if (clearShopOrders) {
+        setShopOrders([]);
+        try {
+          localStorage.removeItem(STORAGE_KEYS.SHOP_ORDERS);
+        } catch {
+          // Ignore storage errors
+        }
+      }
+
+      if (clearDonations) {
+        setDonations([]);
+        try {
+          localStorage.removeItem(STORAGE_KEYS.DONATIONS);
+        } catch {
+          // Ignore storage errors
+        }
+      }
+
+      try {
+        const keysToRemove: string[] = [];
+        for (let i = 0; i < localStorage.length; i += 1) {
+          const key = localStorage.key(i);
+          if (!key) continue;
+          if (key.startsWith('halaba_pending_payment_') || key.startsWith('halaba_verified_tx_')) {
+            const raw = localStorage.getItem(key) || '';
+            let matchesType = true;
+            if (!clearMemberships || !clearShopOrders || !clearDonations) {
+              const lower = raw.toLowerCase();
+              const isMem = lower.includes('"paymenttype":"membership"') || lower.includes('membership');
+              const isShop = lower.includes('"paymenttype":"shop_order"') || lower.includes('shop_order');
+              const isDon = lower.includes('"paymenttype":"donation"') || lower.includes('donation');
+              matchesType =
+                (clearMemberships && isMem) ||
+                (clearShopOrders && isShop) ||
+                (clearDonations && isDon);
+            }
+            if (matchesType) {
+              keysToRemove.push(key);
+            }
+          }
+        }
+        keysToRemove.forEach((k) => localStorage.removeItem(k));
+      } catch {
+        // Ignore storage scan errors
+      }
+
+      return {
+        deletedTransactions,
+        deletedCertificates,
+        deletedNotificationAcks,
+        deletedFirestoreMemberships,
+      };
+    },
+    []
+  );
 
   const [isDonationModalOpen, setIsDonationModalOpen] = useState(false);
   const openDonationModal = useCallback(() => setIsDonationModalOpen(true), []);
@@ -3954,7 +4101,8 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setNews(initialNews);
     setPlayers(initialPlayers);
     setStaff(initialStaff);
-    setMemberships(initialMemberships);
+    setMemberships([]);
+    setMembershipPayments([]);
     setShopItems(initialShopItems);
     setShopOrders([]);
     setDonations([]);
@@ -4028,6 +4176,7 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
     isPaymentRecordsLoading,
     refreshAdminPaymentRecords,
     syncD1MembershipToFirestore,
+    clearTestRecords,
     shopItems,
     addShopItem,
     updateShopItem,
@@ -4106,6 +4255,7 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
     membershipPayments,
     isPaymentRecordsLoading,
     refreshAdminPaymentRecords,
+    clearTestRecords,
     shopItems,
     isProductsLoading,
     productsSyncError,

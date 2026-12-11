@@ -112,6 +112,7 @@ export const AdminPage: React.FC = () => {
     isPaymentRecordsLoading,
     refreshAdminPaymentRecords,
     syncD1MembershipToFirestore,
+    clearTestRecords,
     news,
     addNewsArticle,
     updateNewsArticle,
@@ -353,6 +354,57 @@ export const AdminPage: React.FC = () => {
   const [shopSubTab, setShopSubTab] = useState<'items' | 'orders' | 'donations'>('items');
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
   const [isSyncingMemberships, setIsSyncingMemberships] = useState(false);
+  const [confirmClearScope, setConfirmClearScope] = useState<'all' | 'memberships' | 'shopOrders' | 'donations' | null>(null);
+  const [isClearingTestRecords, setIsClearingTestRecords] = useState(false);
+  const [clearRecordsNotice, setClearRecordsNotice] = useState<{
+    scope: 'all' | 'memberships' | 'shopOrders' | 'donations';
+    message: string;
+    type: 'success' | 'error';
+  } | null>(null);
+
+  const handleClearTestRecords = async (
+    scope: 'all' | 'memberships' | 'shopOrders' | 'donations'
+  ) => {
+    setIsClearingTestRecords(true);
+    setClearRecordsNotice(null);
+    try {
+      const result = await clearTestRecords({
+        memberships: scope === 'all' || scope === 'memberships',
+        shopOrders: scope === 'all' || scope === 'shopOrders',
+        donations: scope === 'all' || scope === 'donations',
+      });
+      setConfirmClearScope(null);
+      const removedParts: string[] = [];
+      if (result.deletedTransactions > 0) {
+        removedParts.push(
+          `${result.deletedTransactions} transaction${result.deletedTransactions === 1 ? '' : 's'}`
+        );
+      }
+      if (result.deletedFirestoreMemberships > 0) {
+        removedParts.push(
+          `${result.deletedFirestoreMemberships} directory member${result.deletedFirestoreMemberships === 1 ? '' : 's'}`
+        );
+      }
+      if (result.deletedCertificates > 0) {
+        removedParts.push(
+          `${result.deletedCertificates} certificate${result.deletedCertificates === 1 ? '' : 's'}`
+        );
+      }
+      const summary =
+        removedParts.length > 0
+          ? `Cleared ${removedParts.join(', ')}.`
+          : 'Saved test data and local browser caches cleared.';
+      setClearRecordsNotice({ scope, message: summary, type: 'success' });
+    } catch (err: unknown) {
+      setClearRecordsNotice({
+        scope,
+        message: err instanceof Error ? err.message : 'Failed to clear test records.',
+        type: 'error',
+      });
+    } finally {
+      setIsClearingTestRecords(false);
+    }
+  };
   const [isShopModalOpen, setIsShopModalOpen] = useState(false);
   const [editingShopItemId, setEditingShopItemId] = useState<string | null>(null);
   const [shopNameEn, setShopNameEn] = useState('');
@@ -1552,8 +1604,60 @@ export const AdminPage: React.FC = () => {
                 <Download className="w-4 h-4" />
                 <span>{t.exportCsv}</span>
               </button>
+              {confirmClearScope === 'memberships' ? (
+                <div className="flex items-center gap-1.5 bg-red-950/70 border border-red-800 px-2.5 py-1.5 rounded-xl">
+                  <span className="text-xxs text-red-200 font-bold uppercase">Clear All Memberships?</span>
+                  <button
+                    type="button"
+                    disabled={isClearingTestRecords}
+                    onClick={() => void handleClearTestRecords('memberships')}
+                    className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xxs font-bold uppercase font-sports cursor-pointer disabled:opacity-60"
+                  >
+                    {isClearingTestRecords ? 'Clearing...' : 'Confirm'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isClearingTestRecords}
+                    onClick={() => setConfirmClearScope(null)}
+                    className="px-2 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-xxs cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setClearRecordsNotice(null);
+                    setConfirmClearScope('memberships');
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-red-950 hover:bg-red-900 text-red-300 border border-red-800/80 text-xs font-bold uppercase tracking-wider font-sports flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Clear Test Data</span>
+                </button>
+              )}
             </div>
           </div>
+
+          {clearRecordsNotice?.scope === 'memberships' && (
+            <div
+              className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-2 ${
+                clearRecordsNotice.type === 'success'
+                  ? 'bg-emerald-950/50 border-emerald-700/60 text-emerald-300'
+                  : 'bg-red-950/50 border-red-700/60 text-red-300'
+              }`}
+            >
+              <span>{clearRecordsNotice.message}</span>
+              <button
+                type="button"
+                onClick={() => setClearRecordsNotice(null)}
+                className="text-neutral-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
 
           {unsyncedPaidMemberships.length > 0 && (
             <div className="p-4 rounded-xl bg-amber-950/50 border border-amber-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -2132,20 +2236,74 @@ export const AdminPage: React.FC = () => {
           {/* SUBTAB 2: CUSTOMER JERSEY ORDERS */}
           {shopSubTab === 'orders' && (
             <div className="space-y-4">
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <span className="text-xs text-neutral-400">
                   Orders are synced persistently from Cloudflare D1 <code className="text-neutral-300">payment_transactions</code>.
                 </span>
-                <button
-                  type="button"
-                  onClick={() => void refreshAdminPaymentRecords()}
-                  disabled={isPaymentRecordsLoading}
-                  className="px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xxs font-bold uppercase tracking-wider font-sports flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isPaymentRecordsLoading ? 'animate-spin' : ''}`} />
-                  <span>Refresh Orders</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void refreshAdminPaymentRecords()}
+                    disabled={isPaymentRecordsLoading}
+                    className="px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xxs font-bold uppercase tracking-wider font-sports flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isPaymentRecordsLoading ? 'animate-spin' : ''}`} />
+                    <span>Refresh Orders</span>
+                  </button>
+                  {confirmClearScope === 'shopOrders' ? (
+                    <div className="flex items-center gap-1.5 bg-red-950/70 border border-red-800 px-2.5 py-1 rounded-lg">
+                      <span className="text-xxs text-red-200 font-bold uppercase">Clear Test Orders?</span>
+                      <button
+                        type="button"
+                        disabled={isClearingTestRecords}
+                        onClick={() => void handleClearTestRecords('shopOrders')}
+                        className="px-2 py-0.5 rounded bg-red-600 hover:bg-red-500 text-white text-xxs font-bold uppercase font-sports cursor-pointer disabled:opacity-60"
+                      >
+                        {isClearingTestRecords ? 'Clearing...' : 'Confirm'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isClearingTestRecords}
+                        onClick={() => setConfirmClearScope(null)}
+                        className="px-2 py-0.5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-xxs cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setClearRecordsNotice(null);
+                        setConfirmClearScope('shopOrders');
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-red-950 hover:bg-red-900 text-red-300 border border-red-800/80 text-xxs font-bold uppercase tracking-wider font-sports flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Clear Test Orders</span>
+                    </button>
+                  )}
+                </div>
               </div>
+
+              {clearRecordsNotice?.scope === 'shopOrders' && (
+                <div
+                  className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-2 ${
+                    clearRecordsNotice.type === 'success'
+                      ? 'bg-emerald-950/50 border-emerald-700/60 text-emerald-300'
+                      : 'bg-red-950/50 border-red-700/60 text-red-300'
+                  }`}
+                >
+                  <span>{clearRecordsNotice.message}</span>
+                  <button
+                    type="button"
+                    onClick={() => setClearRecordsNotice(null)}
+                    className="text-neutral-400 hover:text-white cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
 
               {shopOrders.length === 0 ? (
                 <div className="text-center py-12 bg-neutral-950 rounded-2xl border border-neutral-800 p-6 space-y-2">
@@ -2245,20 +2403,74 @@ export const AdminPage: React.FC = () => {
           {/* SUBTAB 3: SUPPORTER DONATIONS */}
           {shopSubTab === 'donations' && (
             <div className="space-y-4">
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <span className="text-xs text-neutral-400">
                   Donations are synced persistently from Cloudflare D1 <code className="text-neutral-300">payment_transactions</code>.
                 </span>
-                <button
-                  type="button"
-                  onClick={() => void refreshAdminPaymentRecords()}
-                  disabled={isPaymentRecordsLoading}
-                  className="px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xxs font-bold uppercase tracking-wider font-sports flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isPaymentRecordsLoading ? 'animate-spin' : ''}`} />
-                  <span>Refresh Ledger</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void refreshAdminPaymentRecords()}
+                    disabled={isPaymentRecordsLoading}
+                    className="px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xxs font-bold uppercase tracking-wider font-sports flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isPaymentRecordsLoading ? 'animate-spin' : ''}`} />
+                    <span>Refresh Ledger</span>
+                  </button>
+                  {confirmClearScope === 'donations' ? (
+                    <div className="flex items-center gap-1.5 bg-red-950/70 border border-red-800 px-2.5 py-1 rounded-lg">
+                      <span className="text-xxs text-red-200 font-bold uppercase">Clear Test Donations?</span>
+                      <button
+                        type="button"
+                        disabled={isClearingTestRecords}
+                        onClick={() => void handleClearTestRecords('donations')}
+                        className="px-2 py-0.5 rounded bg-red-600 hover:bg-red-500 text-white text-xxs font-bold uppercase font-sports cursor-pointer disabled:opacity-60"
+                      >
+                        {isClearingTestRecords ? 'Clearing...' : 'Confirm'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isClearingTestRecords}
+                        onClick={() => setConfirmClearScope(null)}
+                        className="px-2 py-0.5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-xxs cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setClearRecordsNotice(null);
+                        setConfirmClearScope('donations');
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-red-950 hover:bg-red-900 text-red-300 border border-red-800/80 text-xxs font-bold uppercase tracking-wider font-sports flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Clear Test Donations</span>
+                    </button>
+                  )}
+                </div>
               </div>
+
+              {clearRecordsNotice?.scope === 'donations' && (
+                <div
+                  className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-2 ${
+                    clearRecordsNotice.type === 'success'
+                      ? 'bg-emerald-950/50 border-emerald-700/60 text-emerald-300'
+                      : 'bg-red-950/50 border-red-700/60 text-red-300'
+                  }`}
+                >
+                  <span>{clearRecordsNotice.message}</span>
+                  <button
+                    type="button"
+                    onClick={() => setClearRecordsNotice(null)}
+                    className="text-neutral-400 hover:text-white cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
 
               {donations.length === 0 ? (
                 <div className="text-center py-12 bg-neutral-950 rounded-2xl border border-neutral-800 p-6 space-y-2">
@@ -3479,6 +3691,70 @@ export const AdminPage: React.FC = () => {
             <p className="text-xs sm:text-sm text-neutral-300 leading-relaxed">
               Public club records (matches, standings, news, squad, staff, sponsors, and club settings) are served from Cloudflare D1 (<code className="text-emerald-400">halaba-fc-db</code>). Authentication, supporter memberships, Chapa payments, donations, and jersey orders remain protected on Firebase.
             </p>
+          </div>
+
+          {/* Clear Saved Test Records (D1 + Firestore + Browser Cache) */}
+          <div className="pt-4 border-t border-neutral-800 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold text-white">Clear Saved Test Memberships, Shop Orders & Donations</p>
+                <p className="text-xs text-neutral-400">
+                  Removes test membership records, Chapa shop orders, donations, and donation certificates while keeping products, matches, news, and logins intact.
+                </p>
+              </div>
+              {confirmClearScope === 'all' ? (
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-xs text-red-300 font-bold">Clear All Test Records?</span>
+                  <button
+                    type="button"
+                    disabled={isClearingTestRecords}
+                    onClick={() => void handleClearTestRecords('all')}
+                    className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold uppercase tracking-wider font-sports transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    {isClearingTestRecords ? 'Clearing...' : 'Yes, Clear Records'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isClearingTestRecords}
+                    onClick={() => setConfirmClearScope(null)}
+                    className="px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-xs transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setClearRecordsNotice(null);
+                    setConfirmClearScope('all');
+                  }}
+                  className="px-4 py-2 rounded-xl bg-red-950 hover:bg-red-900 text-red-300 border border-red-800 text-xs font-bold uppercase tracking-wider font-sports flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Clear Test Data</span>
+                </button>
+              )}
+            </div>
+
+            {clearRecordsNotice?.scope === 'all' && (
+              <div
+                className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-2 ${
+                  clearRecordsNotice.type === 'success'
+                    ? 'bg-emerald-950/50 border-emerald-700/60 text-emerald-300'
+                    : 'bg-red-950/50 border-red-700/60 text-red-300'
+                }`}
+              >
+                <span>{clearRecordsNotice.message}</span>
+                <button
+                  type="button"
+                  onClick={() => setClearRecordsNotice(null)}
+                  className="text-neutral-400 hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Reset All Data Button */}

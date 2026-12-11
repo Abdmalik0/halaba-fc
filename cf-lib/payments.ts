@@ -1880,4 +1880,71 @@ export async function acknowledgeSalesOrderNotifications(
   };
 }
 
+export async function clearAdminPaymentRecords(
+  db: D1Database,
+  options: {
+    memberships?: boolean;
+    shopOrders?: boolean;
+    donations?: boolean;
+  } = {}
+): Promise<{
+  success: boolean;
+  deletedTransactions: number;
+  deletedCertificates: number;
+  deletedNotificationAcks: number;
+  clearedTypes: PaymentType[];
+}> {
+  const clearMemberships = options.memberships !== false;
+  const clearShopOrders = options.shopOrders !== false;
+  const clearDonations = options.donations !== false;
+
+  const clearedTypes: PaymentType[] = [];
+  if (clearMemberships) clearedTypes.push('MEMBERSHIP');
+  if (clearShopOrders) clearedTypes.push('SHOP_ORDER');
+  if (clearDonations) clearedTypes.push('DONATION');
+
+  let deletedNotificationAcks = 0;
+  let deletedCertificates = 0;
+  let deletedTransactions = 0;
+
+  if (clearShopOrders) {
+    try {
+      await ensureSalesSchema(db);
+      const res = await db.prepare('DELETE FROM sales_notification_acks').run();
+      deletedNotificationAcks = Number(res.meta?.changes ?? 0);
+    } catch {
+      // Optional table may not exist yet in partial schemas
+    }
+  }
+
+  if (clearDonations) {
+    try {
+      const res = await db.prepare('DELETE FROM donation_certificates').run();
+      deletedCertificates = Number(res.meta?.changes ?? 0);
+    } catch {
+      // Optional table may not exist yet in partial schemas
+    }
+  }
+
+  if (clearedTypes.length > 0) {
+    try {
+      const placeholders = clearedTypes.map(() => '?').join(', ');
+      const res = await db
+        .prepare(`DELETE FROM payment_transactions WHERE payment_type IN (${placeholders})`)
+        .bind(...clearedTypes)
+        .run();
+      deletedTransactions = Number(res.meta?.changes ?? 0);
+    } catch {
+      // Optional table may not exist yet
+    }
+  }
+
+  return {
+    success: true,
+    deletedTransactions,
+    deletedCertificates,
+    deletedNotificationAcks,
+    clearedTypes,
+  };
+}
 
