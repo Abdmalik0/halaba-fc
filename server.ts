@@ -525,7 +525,7 @@ async function startServer() {
   const CHAPA_SECRET_KEY = process.env.CHAPA_SECRET_KEY || '';
   const isChapaConfigured = isValidChapaSecretKey(CHAPA_SECRET_KEY);
 
-  // Cache for GitHub APK release resolution (5 minute TTL)
+  // Cache for GitHub APK release resolution (1 minute TTL)
   let cachedApkInfo: {
     downloadUrl: string;
     fileName: string;
@@ -533,8 +533,11 @@ async function startServer() {
     sizeBytes: number;
     sizeFormatted: string;
     publishedAt: string;
+    source: 'github-release' | 'github-actions-manifest' | 'fallback';
     cachedAt: number;
+    githubAssetApiUrl?: string;
   } | null = null;
+  let cachedApkKey = '';
 
   // Free Over-The-Air Live Update endpoint for CapacitorUpdater
   app.get(['/api/update-check', '/update-check.json'], (_req: Request, res: Response) => {
@@ -560,63 +563,128 @@ async function startServer() {
   /**
    * GET /api/latest-apk
    * Queries GitHub Releases for the latest .apk file from Abdmalik0/halaba-fc
-   * Supports ?download=1 to immediately 302 redirect browser to direct APK download
+   * (with optional GITHUB_TOKEN for private repos) and compares/falls back to
+   * public/apk-manifest.json. Supports ?download=1 to redirect or stream APK.
    */
   app.get('/api/latest-apk', async (req: Request, res: Response) => {
     const shouldDownload = req.query.download === '1' || req.query.download === 'true';
+    const forceRefresh = req.query.refresh === '1';
     const now = Date.now();
+    const repo = (process.env.GITHUB_REPO || 'Abdmalik0/halaba-fc').trim();
+    const githubToken = process.env.GITHUB_TOKEN?.trim() || undefined;
+    const protocol = (req.headers['x-forwarded-proto'] as string)?.split(',')[0]?.trim() || req.protocol || 'https';
+    const host = req.get('host') || 'localhost:3000';
+    const origin = `${protocol}://${host}`;
+    const cacheKey = `${origin}|${repo}|${Boolean(githubToken)}`;
 
-    // Default fallback pointing to verified APK release on GitHub
-    const defaultApk = {
-      downloadUrl: 'https://github.com/Abdmalik0/halaba-fc/releases/download/v1.0/HalabaCityFC-v1.0-debug.apk',
-      fileName: 'HalabaCityFC-v1.0-debug.apk',
-      version: 'v1.0',
-      sizeBytes: 23365247,
-      sizeFormatted: '22.3 MB',
-      publishedAt: '2026-10-29T10:00:00Z',
+    const toTimestamp = (v?: string) => {
+      const t = v ? Date.parse(v) : 0;
+      return Number.isFinite(t) ? t : 0;
     };
 
-    // Return cached info if fresh (< 5 mins)
-    if (cachedApkInfo && now - cachedApkInfo.cachedAt < 5 * 60 * 1000) {
+    const sendApkResponse = async (
+      apk: NonNullable<typeof cachedApkInfo>,
+      fromCache = false
+    ) => {
       if (shouldDownload) {
-        return res.redirect(cachedApkInfo.downloadUrl);
+        if (apk.githubAssetApiUrl && githubToken) {
+          try {
+            const assetRes = await fetch(apk.githubAssetApiUrl, {
+              headers: {
+                Authorization: `Bearer ${githubToken}`,
+                'User-Agent': 'HalabaCityFC-App',
+                Accept: 'application/octet-stream',
+              },
+              redirect: 'follow',
+            });
+            if (assetRes.ok && assetRes.body) {
+              res.setHeader(
+                'Content-Type',
+                assetRes.headers.get('content-type') || 'application/vnd.android.package-archive'
+              );
+              res.setHeader(
+                'Content-Disposition',
+                `attachment; filename="${apk.fileName.replace(/"/g, '')}"`
+              );
+              const contentLength = assetRes.headers.get('content-length');
+              if (contentLength) {
+                res.setHeader('Content-Length', contentLength);
+              }
+              const buffer = Buffer.from(await assetRes.arrayBuffer());
+              return res.status(200).send(buffer);
+            }
+          } catch (err: any) {
+            console.warn('[LatestAPK] Failed streaming private GitHub APK asset:', err?.message || err);
+          }
+          return res.redirect('/HalabaCityFC-v1.0-debug.apk');
+        }
+        return res.redirect(apk.downloadUrl);
       }
-      return res.json({ success: true, ...cachedApkInfo, fromCache: true });
+
+      const { githubAssetApiUrl: _internalAssetUrl, ...publicApk } = apk;
+      return res.json({
+        success: true,
+        ...publicApk,
+        ...(fromCache ? { fromCache: true } : {}),
+      });
+    };
+
+    if (!forceRefresh && cachedApkInfo && cachedApkKey === cacheKey && now - cachedApkInfo.cachedAt < 60 * 1000) {
+      return sendApkResponse(cachedApkInfo, true);
     }
 
+    let githubApk: typeof cachedApkInfo = null;
     try {
-      console.log('[LatestAPK] Querying GitHub API for latest APK release...');
-      const ghRes = await fetch('https://api.github.com/repos/Abdmalik0/halaba-fc/releases', {
-        headers: {
-          'User-Agent': 'HalabaCityFC-App',
-          Accept: 'application/vnd.github.v3+json',
-        },
+      const ghHeaders: Record<string, string> = {
+        'User-Agent': 'HalabaCityFC-App',
+        Accept: 'application/vnd.github+json',
+      };
+      if (githubToken) {
+        ghHeaders.Authorization = `Bearer ${githubToken}`;
+      }
+
+      const ghRes = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=10`, {
+        headers: ghHeaders,
       });
 
       if (ghRes.ok) {
         const releases = await ghRes.json();
+        let isPrivateRepo = false;
+        if (githubToken) {
+          try {
+            const repoRes = await fetch(`https://api.github.com/repos/${repo}`, { headers: ghHeaders });
+            if (repoRes.ok) {
+              const repoMeta: any = await repoRes.json();
+              isPrivateRepo = Boolean(repoMeta?.private);
+            }
+          } catch {
+            isPrivateRepo = true;
+          }
+        }
+
         if (Array.isArray(releases) && releases.length > 0) {
           for (const rel of releases) {
+            if (rel?.draft) continue;
             const apkAsset = rel.assets?.find((a: any) =>
               typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.apk')
             );
 
-            if (
-              apkAsset &&
-              typeof apkAsset.browser_download_url === 'string' &&
-              apkAsset.browser_download_url.startsWith('https://github.com/Abdmalik0/halaba-fc/releases/download/')
-            ) {
+            if (apkAsset && typeof apkAsset.browser_download_url === 'string') {
               const sizeMB = (apkAsset.size / (1024 * 1024)).toFixed(1);
-              cachedApkInfo = {
-                downloadUrl: apkAsset.browser_download_url,
+              const useProxy = Boolean(githubToken && isPrivateRepo && apkAsset.url);
+              githubApk = {
+                downloadUrl: useProxy
+                  ? `${origin}/api/latest-apk?download=1`
+                  : apkAsset.browser_download_url,
                 fileName: apkAsset.name,
-                version: rel.tag_name || 'v1.0',
+                version: rel.tag_name || rel.name || 'latest',
                 sizeBytes: apkAsset.size,
                 sizeFormatted: `${sizeMB} MB`,
-                publishedAt: apkAsset.updated_at || rel.published_at || new Date().toISOString(),
+                publishedAt: apkAsset.updated_at || rel.published_at || rel.created_at || new Date().toISOString(),
+                source: 'github-release',
                 cachedAt: now,
+                ...(useProxy ? { githubAssetApiUrl: apkAsset.url } : {}),
               };
-              console.log(`[LatestAPK] Discovered latest APK: ${cachedApkInfo.fileName} (${cachedApkInfo.version}) -> ${cachedApkInfo.downloadUrl}`);
               break;
             }
           }
@@ -628,16 +696,76 @@ async function startServer() {
       console.warn('[LatestAPK] Error fetching GitHub releases:', err.message);
     }
 
-    const finalApk = cachedApkInfo || { ...defaultApk, cachedAt: now };
-
-    if (shouldDownload) {
-      return res.redirect(finalApk.downloadUrl);
+    let manifestApk: typeof cachedApkInfo = null;
+    try {
+      const manifestPath = path.join(__dirname, 'public', 'apk-manifest.json');
+      if (fs.existsSync(manifestPath)) {
+        const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
+        const fileName =
+          typeof manifest?.fileName === 'string' && manifest.fileName.trim()
+            ? manifest.fileName.trim()
+            : 'HalabaCityFC-v1.0-debug.apk';
+        const rawDownloadUrl =
+          typeof manifest?.downloadUrl === 'string' && manifest.downloadUrl.trim()
+            ? manifest.downloadUrl.trim()
+            : `/${fileName}`;
+        const downloadUrl = rawDownloadUrl.startsWith('http')
+          ? rawDownloadUrl
+          : `${origin}${rawDownloadUrl.startsWith('/') ? rawDownloadUrl : `/${rawDownloadUrl}`}`;
+        const sizeBytes =
+          typeof manifest?.sizeBytes === 'number' && manifest.sizeBytes > 0
+            ? manifest.sizeBytes
+            : 4254016;
+        manifestApk = {
+          downloadUrl,
+          fileName,
+          version:
+            typeof manifest?.version === 'string' && manifest.version.trim()
+              ? manifest.version.trim()
+              : 'v1.0.32',
+          sizeBytes,
+          sizeFormatted:
+            typeof manifest?.sizeFormatted === 'string' && manifest.sizeFormatted.trim()
+              ? manifest.sizeFormatted.trim()
+              : `${(sizeBytes / (1024 * 1024)).toFixed(1)} MB`,
+          publishedAt:
+            typeof manifest?.publishedAt === 'string' && manifest.publishedAt.trim()
+              ? manifest.publishedAt.trim()
+              : '2026-11-28T09:15:00Z',
+          source: 'github-actions-manifest',
+          cachedAt: now,
+        };
+      }
+    } catch (err: any) {
+      console.warn('[LatestAPK] Error reading local apk-manifest.json:', err?.message || err);
     }
 
-    return res.json({
-      success: true,
-      ...finalApk,
-    });
+    const defaultApk: NonNullable<typeof cachedApkInfo> = {
+      downloadUrl: `${origin}/HalabaCityFC-v1.0-debug.apk`,
+      fileName: 'HalabaCityFC-v1.0-debug.apk',
+      version: 'v1.0.32',
+      sizeBytes: 4254016,
+      sizeFormatted: '4.1 MB',
+      publishedAt: '2026-11-28T09:15:00Z',
+      source: 'fallback',
+      cachedAt: now,
+    };
+
+    let finalApk = defaultApk;
+    if (githubApk && manifestApk) {
+      finalApk =
+        toTimestamp(githubApk.publishedAt) >= toTimestamp(manifestApk.publishedAt)
+          ? githubApk
+          : manifestApk;
+    } else if (githubApk) {
+      finalApk = githubApk;
+    } else if (manifestApk) {
+      finalApk = manifestApk;
+    }
+
+    cachedApkInfo = finalApk;
+    cachedApkKey = cacheKey;
+    return sendApkResponse(finalApk, false);
   });
 
   async function resolveExpressAuthoritativeProduct(

@@ -25,13 +25,14 @@ interface LatestApkInfo {
   fileName: string;
   version: string;
   sizeFormatted: string;
+  source?: string;
 }
 
 const DEFAULT_APK: LatestApkInfo = {
-  downloadUrl: 'https://halabacitysc.com/HalabaCityFC-v1.0-debug.apk',
+  downloadUrl: resolveApiUrl('/api/latest-apk?download=1'),
   fileName: 'HalabaCityFC-v1.0-debug.apk',
-  version: 'v1.0.32',
-  sizeFormatted: '4.1 MB',
+  version: 'Latest',
+  sizeFormatted: 'Android APK',
 };
 
 export const AppStoreInstallCard: React.FC<AppStoreInstallCardProps> = ({
@@ -48,16 +49,17 @@ export const AppStoreInstallCard: React.FC<AppStoreInstallCardProps> = ({
 
   const [downloadStarted, setDownloadStarted] = useState(false);
   const [apkInfo, setApkInfo] = useState<LatestApkInfo>(DEFAULT_APK);
+  const [hasResolvedLatest, setHasResolvedLatest] = useState(false);
   const [isResolving, setIsResolving] = useState(false);
 
-  // Fetch latest APK info from Cloudflare /api/latest-apk with self-hosted /apk-manifest.json fallback
+  // Fetch latest Android build metadata from /api/latest-apk (GitHub Releases / GitHub Actions manifest)
   useEffect(() => {
     if (isInstalled) return;
     let isMounted = true;
 
     const fetchLatestApk = async () => {
       try {
-        const res = await fetch(resolveApiUrl('/api/latest-apk'));
+        const res = await fetch(resolveApiUrl('/api/latest-apk'), { cache: 'no-store' });
         if (res.ok) {
           const data = await res.json();
           if (data && data.downloadUrl && isMounted) {
@@ -66,7 +68,9 @@ export const AppStoreInstallCard: React.FC<AppStoreInstallCardProps> = ({
               fileName: data.fileName || DEFAULT_APK.fileName,
               version: data.version || DEFAULT_APK.version,
               sizeFormatted: data.sizeFormatted || DEFAULT_APK.sizeFormatted,
+              source: data.source,
             });
+            setHasResolvedLatest(true);
             return;
           }
         }
@@ -74,9 +78,9 @@ export const AppStoreInstallCard: React.FC<AppStoreInstallCardProps> = ({
         console.debug('Failed to fetch from /api/latest-apk, checking /apk-manifest.json:', err);
       }
 
-      // Self-hosted Cloudflare Pages manifest fallback
+      // Self-hosted Cloudflare Pages manifest fallback (updated by GitHub Actions Android build)
       try {
-        const manifestRes = await fetch(resolveApiUrl('/apk-manifest.json'));
+        const manifestRes = await fetch(resolveApiUrl('/apk-manifest.json'), { cache: 'no-store' });
         if (manifestRes.ok) {
           const data = await manifestRes.json();
           if (data && data.downloadUrl && isMounted) {
@@ -85,7 +89,9 @@ export const AppStoreInstallCard: React.FC<AppStoreInstallCardProps> = ({
               fileName: data.fileName || DEFAULT_APK.fileName,
               version: data.version || DEFAULT_APK.version,
               sizeFormatted: data.sizeFormatted || DEFAULT_APK.sizeFormatted,
+              source: 'github-actions-manifest',
             });
+            setHasResolvedLatest(true);
           }
         }
       } catch (err) {
@@ -114,18 +120,26 @@ export const AppStoreInstallCard: React.FC<AppStoreInstallCardProps> = ({
     let targetFileName = apkInfo.fileName;
 
     try {
-      if (!targetUrl) {
-        const res = await fetch(resolveApiUrl('/api/latest-apk'));
+      if (!hasResolvedLatest || !targetUrl) {
+        const res = await fetch(resolveApiUrl('/api/latest-apk'), { cache: 'no-store' });
         if (res.ok) {
           const data = await res.json();
           if (data?.downloadUrl) {
             targetUrl = data.downloadUrl;
             targetFileName = data.fileName || targetFileName;
+            setApkInfo({
+              downloadUrl: targetUrl,
+              fileName: targetFileName,
+              version: data.version || apkInfo.version,
+              sizeFormatted: data.sizeFormatted || apkInfo.sizeFormatted,
+              source: data.source,
+            });
+            setHasResolvedLatest(true);
           }
         }
       }
     } catch {
-      targetUrl = DEFAULT_APK.downloadUrl;
+      targetUrl = targetUrl || resolveApiUrl('/api/latest-apk?download=1');
     } finally {
       setIsResolving(false);
     }
