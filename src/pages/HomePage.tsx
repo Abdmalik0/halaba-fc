@@ -162,16 +162,22 @@ export const HomePage: React.FC<HomePageProps> = ({
   const formattedNextDate = nextMatch ? formatFixtureDateDisplay(nextMatch.date, language) : '';
   const formattedNextTime = nextMatch ? formatKickoffDisplay(nextMatch.kickoffTime) : '';
 
+  const heroImageBase =
+    typeof window !== 'undefined' &&
+    (window.location.pathname.startsWith('/halaba-fc') || !window.location.protocol.startsWith('http'))
+      ? './images'
+      : '/images';
+
   return (
-    <div className="space-y-14 sm:space-y-16 pb-16">
+    <div className="space-y-20 sm:space-y-24 pb-20">
       {/* 1. Official Real Halaba Stadium Hero Showcase */}
       <section className="relative overflow-hidden border-b border-neutral-800/80 bg-[#08090b]">
         {/* Preloaded Real Halaba Stadium Photograph with Responsive Cover Positioning */}
-        <picture className="absolute inset-0 w-full h-full pointer-events-none z-0" aria-hidden="true">
-          <source media="(max-width: 767px)" srcSet="./images/halaba_stadium_hero_mobile.webp" type="image/webp" />
-          <source srcSet="./images/halaba_stadium_hero.webp" type="image/webp" />
+        <picture className="absolute inset-0 block w-full h-full pointer-events-none z-0" aria-hidden="true">
+          <source media="(max-width: 767px)" srcSet={`${heroImageBase}/halaba-stadium-real-mobile.webp`} type="image/webp" />
+          <source srcSet={`${heroImageBase}/halaba-stadium-real.webp`} type="image/webp" />
           <img
-            src="./images/halaba_stadium_hero.jpg"
+            src={`${heroImageBase}/halaba-stadium-real.jpg`}
             alt=""
             width={1318}
             height={736}
@@ -184,51 +190,51 @@ export const HomePage: React.FC<HomePageProps> = ({
         <div className="hero-background" aria-hidden="true" />
 
         {/* Centered Hero Content */}
-        <div className="relative z-10 max-w-5xl mx-auto px-3 sm:px-6 lg:px-8 pt-6 sm:pt-10 pb-8 sm:pb-12 flex flex-col items-center text-center">
+        <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 sm:pt-14 pb-14 sm:pb-20 flex flex-col items-center text-center">
           {/* Official Halaba City FC Crest */}
-          <div className="mb-3 sm:mb-4 transform hover:scale-105 transition-transform duration-300">
-            <HalabaCrest size={0} className="w-[112px] h-[112px] sm:w-[138px] sm:h-[138px]" showGlow priority />
+          <div className="mb-6 sm:mb-7 transform hover:scale-105 transition-transform duration-300">
+            <HalabaCrest size={0} className="w-[116px] h-[116px] sm:w-[140px] sm:h-[140px]" showGlow priority />
           </div>
 
           {/* Official Club Portal Pill with Flanking Lines */}
-          <div className="flex items-center justify-center gap-3 w-full max-w-md mb-2.5 sm:mb-3">
+          <div className="flex items-center justify-center gap-3 w-full max-w-md mb-5 sm:mb-6">
             <span className="h-[1px] flex-1 bg-gradient-to-r from-transparent to-red-500/70" aria-hidden="true" />
-            <span className="inline-flex items-center justify-center px-4 sm:px-5 py-1 rounded-full bg-red-950/85 border border-red-500/60 text-white text-[11px] sm:text-xs font-sports font-bold tracking-[0.2em] uppercase shadow-lg shadow-red-950/60 backdrop-blur-sm whitespace-nowrap">
+            <span className="inline-flex items-center justify-center px-5 py-1.5 rounded-full bg-red-950/85 border border-red-500/60 text-white text-xs sm:text-sm font-sans font-bold tracking-[0.16em] uppercase shadow-lg shadow-red-950/60 backdrop-blur-sm whitespace-nowrap">
               {t.heroTag}
             </span>
             <span className="h-[1px] flex-1 bg-gradient-to-l from-transparent to-red-500/70" aria-hidden="true" />
           </div>
 
           {/* Club Title */}
-          <h1 className="text-4xl sm:text-6xl md:text-7xl font-black text-white tracking-wider uppercase font-sports leading-[0.96] drop-shadow-[0_4px_20px_rgba(0,0,0,0.85)]">
+          <h1 className="text-[2.5rem] sm:text-6xl md:text-7xl font-black text-white tracking-wider uppercase font-sports leading-[1.02] drop-shadow-[0_4px_20px_rgba(0,0,0,0.85)]">
             {language === 'am' ? 'ሀላባ ከተማ እግርኳስ ክለብ' : 'HALABA CITY FC'}
           </h1>
 
           {/* Gold Amharic Nickname */}
           {clubInfo.nickname?.am && (
-            <p className="mt-1 sm:mt-1.5 text-2xl sm:text-3xl md:text-4xl font-ethiopic font-extrabold text-[#f5c542] drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
+            <p className="mt-3 sm:mt-3.5 text-2xl sm:text-3xl md:text-4xl font-ethiopic font-extrabold text-[#f5c542] drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
               {clubInfo.nickname.am}
             </p>
           )}
 
           {/* Slogan + Red/Green Club Divider Bar */}
-          <p className="mt-2 sm:mt-2.5 max-w-2xl text-neutral-100 italic text-xs sm:text-base md:text-lg font-medium leading-snug drop-shadow px-2">
+          <p className="mt-3.5 sm:mt-4 max-w-2xl text-neutral-100 italic text-sm sm:text-lg md:text-xl font-medium leading-relaxed drop-shadow px-2">
             {t.heroSubtitle}
           </p>
-          <div className="mt-2.5 w-32 sm:w-44 h-[2px] flex rounded-full overflow-hidden shadow-sm" aria-hidden="true">
+          <div className="mt-4 sm:mt-5 w-36 sm:w-48 h-[2px] flex rounded-full overflow-hidden shadow-sm" aria-hidden="true">
             <span className="w-1/2 bg-red-600" />
             <span className="w-1/2 bg-emerald-500" />
           </div>
 
           {/* 3 Main Action Buttons (Green Donate, Orange Become a Member, Black Shop) */}
-          <div className="mt-5 sm:mt-7 grid grid-cols-3 gap-2 sm:gap-3.5 w-full max-w-2xl">
+          <div className="mt-8 sm:mt-10 grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-5 w-full max-w-3xl">
             <button
               type="button"
               onClick={openDonationModal}
-              className="btn-hero-green rounded-xl sm:rounded-2xl px-2 sm:px-5 py-2.5 sm:py-3.5 min-h-[54px] sm:min-h-[60px] flex items-center justify-center gap-1.5 sm:gap-2.5 font-sports font-black text-[11px] sm:text-sm md:text-base uppercase tracking-wide leading-tight shadow-xl cursor-pointer active:scale-95 transition-transform"
+              className="btn-hero-green rounded-2xl px-5 py-3.5 sm:py-4 min-h-[58px] sm:min-h-[64px] flex items-center justify-center gap-2.5 font-sans font-extrabold text-base sm:text-[17px] md:text-lg tracking-wide leading-snug shadow-xl cursor-pointer active:scale-95 transition-transform"
             >
-              <Heart className="w-4 h-4 sm:w-5 sm:h-5 fill-white text-white shrink-0" />
-              <span className="line-clamp-2 text-center">{t.heroDonateBtn}</span>
+              <Heart className="w-5 h-5 fill-white text-white shrink-0" />
+              <span className="text-center">{t.heroDonateBtn}</span>
             </button>
 
             <a
@@ -238,10 +244,10 @@ export const HomePage: React.FC<HomePageProps> = ({
                 e.preventDefault();
                 setCurrentPage('membership');
               }}
-              className="btn-hero-orange rounded-xl sm:rounded-2xl px-2 sm:px-5 py-2.5 sm:py-3.5 min-h-[54px] sm:min-h-[60px] flex items-center justify-center gap-1.5 sm:gap-2.5 font-sports font-black text-[11px] sm:text-sm md:text-base uppercase tracking-wide leading-tight shadow-xl cursor-pointer active:scale-95 transition-transform"
+              className="btn-hero-orange rounded-2xl px-5 py-3.5 sm:py-4 min-h-[58px] sm:min-h-[64px] flex items-center justify-center gap-2.5 font-sans font-extrabold text-base sm:text-[17px] md:text-lg tracking-wide leading-snug shadow-xl cursor-pointer active:scale-95 transition-transform"
             >
-              <UserPlus className="w-4 h-4 sm:w-5 sm:h-5 text-white shrink-0" />
-              <span className="line-clamp-2 text-center">{t.heroBtnJoin}</span>
+              <UserPlus className="w-5 h-5 text-white shrink-0" />
+              <span className="text-center">{t.heroBtnJoin}</span>
             </a>
 
             <a
@@ -251,60 +257,60 @@ export const HomePage: React.FC<HomePageProps> = ({
                 e.preventDefault();
                 setCurrentPage('shop');
               }}
-              className="btn-hero-black rounded-xl sm:rounded-2xl px-2 sm:px-5 py-2.5 sm:py-3.5 min-h-[54px] sm:min-h-[60px] flex items-center justify-center gap-1.5 sm:gap-2.5 font-sports font-black text-[11px] sm:text-sm md:text-base uppercase tracking-wide leading-tight shadow-xl cursor-pointer active:scale-95 transition-transform"
+              className="btn-hero-black rounded-2xl px-5 py-3.5 sm:py-4 min-h-[58px] sm:min-h-[64px] flex items-center justify-center gap-2.5 font-sans font-extrabold text-base sm:text-[17px] md:text-lg tracking-wide leading-snug shadow-xl cursor-pointer active:scale-95 transition-transform"
             >
-              <ShoppingBag className="w-4 h-4 sm:w-5 sm:h-5 text-red-500 shrink-0" />
-              <span className="line-clamp-2 text-center">{t.navShop}</span>
+              <ShoppingBag className="w-5 h-5 text-red-500 shrink-0" />
+              <span className="text-center">{t.navShop}</span>
             </a>
           </div>
 
           {/* 2. Our Sponsors & Partners Horizontal Carousel */}
-          <div className="w-full mt-5 sm:mt-7">
+          <div className="w-full mt-10 sm:mt-12">
             <SponsorAutoSlider />
           </div>
 
           {/* 3. Next Match Card Directly Below Sponsors */}
-          <div className="w-full max-w-4xl mt-4 sm:mt-6 text-left">
+          <div className="w-full max-w-4xl mt-10 sm:mt-12 text-left">
             {nextMatch ? (
               <div
                 className={`next-match-card-shell rounded-2xl border shadow-2xl overflow-hidden relative ${
                   isNextMatchLive ? 'border-red-500/80' : 'border-neutral-700/70'
                 }`}
               >
-                <div className="flex items-center justify-between pr-4">
-                  <div className="next-match-ribbon bg-red-600 inline-flex items-center gap-1.5 px-5 sm:px-6 py-1 sm:py-1.5 shadow-md">
+                <div className="flex items-center justify-between pr-4 sm:pr-6">
+                  <div className="next-match-ribbon bg-red-600 inline-flex items-center gap-2 px-5 sm:px-7 py-2 shadow-md">
                     {isNextMatchLive && <span className="w-2 h-2 rounded-full bg-white animate-pulse" />}
-                    <span className="font-sports font-black italic text-xs sm:text-sm uppercase tracking-wider text-white">
+                    <span className="font-sans font-black italic text-xs sm:text-sm uppercase tracking-wider text-white">
                       {isNextMatchLive ? t.liveNow : t.nextMatchTag}
                     </span>
                   </div>
-                  <span className="text-[11px] sm:text-xs font-sports font-semibold text-neutral-300 uppercase tracking-wider truncate max-w-[55%]">
+                  <span className="text-xs sm:text-sm font-sans font-semibold text-neutral-200 tracking-wide truncate max-w-[55%]">
                     {nextMatch.round || (language === 'am' ? 'የኢትዮጵያ ፕሪሚየር ሊግ' : nextMatch.competitionName.split('-')[0])}
                   </span>
                 </div>
 
-                <div className="px-3 sm:px-6 pb-4 sm:pb-5 pt-2 sm:pt-3 grid grid-cols-1 md:grid-cols-12 gap-3.5 md:gap-4 items-center">
-                  <div className="md:col-span-8 flex items-center justify-between gap-2 sm:gap-4 min-w-0">
+                <div className="px-4 sm:px-8 pb-6 sm:pb-7 pt-4 sm:pt-5 grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+                  <div className="md:col-span-8 flex items-center justify-between gap-3 sm:gap-5 min-w-0">
                     <div className="flex-1 min-w-0 flex flex-col items-center text-center">
                       <EthiopianClubLogo
                         teamId={nextMatch.homeTeam.id}
                         teamName={homeNextTeam}
                         badgeUrl={nextMatch.homeTeam.logo}
-                        size={48}
+                        size={54}
                         priority
                         className="shrink-0"
                       />
                       <span
-                        className="mt-1.5 font-sports font-bold text-xs sm:text-sm md:text-base text-white uppercase tracking-wide line-clamp-2 leading-tight"
+                        className="mt-2.5 font-sans font-extrabold text-sm sm:text-base md:text-lg text-white tracking-normal line-clamp-2 leading-snug"
                         title={homeNextTeam}
                       >
                         {homeNextShort}
                       </span>
                     </div>
 
-                    <div className="shrink-0 flex flex-col items-center justify-center px-1 sm:px-2">
+                    <div className="shrink-0 flex flex-col items-center justify-center px-2">
                       {isNextMatchLive ? (
-                        <div className="font-sports font-black text-xl sm:text-2xl text-[#f5c542] bg-neutral-950/90 px-3 py-1 rounded-xl border border-red-600/70 whitespace-nowrap">
+                        <div className="font-sans font-black text-xl sm:text-2xl text-[#f5c542] bg-neutral-950/90 px-3.5 py-1.5 rounded-xl border border-red-600/70 whitespace-nowrap">
                           {nextMatch.score?.home ?? 0} - {nextMatch.score?.away ?? 0}
                         </div>
                       ) : (
@@ -319,12 +325,12 @@ export const HomePage: React.FC<HomePageProps> = ({
                         teamId={nextMatch.awayTeam.id}
                         teamName={awayNextTeam}
                         badgeUrl={nextMatch.awayTeam.logo}
-                        size={48}
+                        size={54}
                         priority
                         className="shrink-0"
                       />
                       <span
-                        className="mt-1.5 font-sports font-bold text-xs sm:text-sm md:text-base text-white uppercase tracking-wide line-clamp-2 leading-tight"
+                        className="mt-2.5 font-sans font-extrabold text-sm sm:text-base md:text-lg text-white tracking-normal line-clamp-2 leading-snug"
                         title={awayNextTeam}
                       >
                         {awayNextShort}
@@ -332,18 +338,18 @@ export const HomePage: React.FC<HomePageProps> = ({
                     </div>
                   </div>
 
-                  <div className="md:col-span-4 md:border-l md:border-neutral-700/60 md:pl-5 flex flex-row md:flex-col items-center md:items-stretch justify-between gap-2.5 pt-2.5 md:pt-0 border-t border-neutral-800/80 md:border-t-0">
-                    <div className="space-y-1 text-xs sm:text-sm text-neutral-100 min-w-0">
-                      <div className="flex items-center gap-2 font-sports font-bold uppercase tracking-wide whitespace-nowrap">
-                        <Calendar className="w-3.5 h-3.5 text-neutral-300 shrink-0" />
+                  <div className="md:col-span-4 md:border-l md:border-neutral-700/60 md:pl-6 flex flex-row md:flex-col items-center md:items-stretch justify-between gap-4 pt-4 md:pt-0 border-t border-neutral-800/80 md:border-t-0">
+                    <div className="space-y-2 text-sm sm:text-base text-neutral-100 min-w-0">
+                      <div className="flex items-center gap-2 font-sans font-bold tracking-normal whitespace-nowrap">
+                        <Calendar className="w-4 h-4 text-neutral-300 shrink-0" />
                         <span>{formattedNextDate}</span>
                       </div>
-                      <div className="flex items-center gap-2 font-sports font-semibold text-neutral-200 whitespace-nowrap">
-                        <Clock className="w-3.5 h-3.5 text-neutral-300 shrink-0" />
+                      <div className="flex items-center gap-2 font-sans font-semibold text-neutral-200 whitespace-nowrap">
+                        <Clock className="w-4 h-4 text-neutral-300 shrink-0" />
                         <span>{formattedNextTime}</span>
                       </div>
-                      <div className="hidden md:flex items-center gap-1.5 text-[11px] text-neutral-400 min-w-0">
-                        <MapPin className="w-3 h-3 text-emerald-400 shrink-0" />
+                      <div className="hidden md:flex items-center gap-2 text-xs sm:text-sm text-neutral-300 min-w-0">
+                        <MapPin className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                         <span className="truncate">{nextVenue}</span>
                       </div>
                     </div>
@@ -351,29 +357,29 @@ export const HomePage: React.FC<HomePageProps> = ({
                     <button
                       type="button"
                       onClick={() => onOpenMatchModal(nextMatch.id)}
-                      className="btn-primary-red rounded-full px-4 py-2 sm:py-2.5 text-xs sm:text-sm font-sports font-black uppercase tracking-wider text-white shadow-lg flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer active:scale-95 transition-transform shrink-0"
+                      className="btn-primary-red rounded-full px-5 py-2.5 sm:py-3 text-sm sm:text-base font-sans font-extrabold tracking-wide text-white shadow-lg flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer active:scale-95 transition-transform shrink-0"
                     >
                       <span>{t.viewFixtureBtn}</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
+                      <ArrowRight className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
               </div>
             ) : (
               <div className="next-match-card-shell rounded-2xl border border-neutral-700/70 shadow-2xl overflow-hidden">
-                <div className="next-match-ribbon bg-red-600 inline-flex items-center px-5 py-1.5 shadow-md">
-                  <span className="font-sports font-black italic text-xs sm:text-sm uppercase tracking-wider text-white">
+                <div className="next-match-ribbon bg-red-600 inline-flex items-center px-6 py-2 shadow-md">
+                  <span className="font-sans font-black italic text-xs sm:text-sm uppercase tracking-wider text-white">
                     {t.nextMatchTag}
                   </span>
                 </div>
-                <div className="px-4 sm:px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <HalabaCrest size={42} />
+                <div className="px-5 sm:px-8 py-6 sm:py-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+                  <div className="flex items-center gap-3.5">
+                    <HalabaCrest size={46} />
                     <div>
-                      <p className="font-sports font-bold text-base sm:text-lg text-white uppercase tracking-wide">
+                      <p className="font-sans font-extrabold text-base sm:text-lg text-white">
                         {t.noUpcomingFixture}
                       </p>
-                      <p className="text-xs text-neutral-400">{t.leagueValue}</p>
+                      <p className="text-xs sm:text-sm text-neutral-300 mt-0.5">{t.leagueValue}</p>
                     </div>
                   </div>
                   <a
@@ -383,10 +389,10 @@ export const HomePage: React.FC<HomePageProps> = ({
                       e.preventDefault();
                       setCurrentPage('fixtures');
                     }}
-                    className="btn-primary-red self-start sm:self-auto rounded-full px-5 py-2 text-xs sm:text-sm font-sports font-black uppercase tracking-wider text-white shadow-lg inline-flex items-center gap-1.5"
+                    className="btn-primary-red self-start sm:self-auto rounded-full px-5 py-3 text-sm sm:text-base font-sans font-extrabold tracking-wide text-white shadow-lg inline-flex items-center gap-2"
                   >
                     <span>{t.allFixturesBtn}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
+                    <ArrowRight className="w-4 h-4" />
                   </a>
                 </div>
               </div>

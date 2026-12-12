@@ -125,7 +125,7 @@ export const MobileFixedFooter: React.FC = () => {
             {btn.icon(btn.isActive)}
           </span>
           <span
-            className="text-[11px] leading-tight tracking-tight mt-1 truncate max-w-[68px]"
+            className="text-xs font-semibold leading-tight tracking-normal mt-1 truncate max-w-[70px]"
             style={{ color: btn.isActive ? '#ef4444' : '#e5e5e5' }}
           >
             {btn.label}

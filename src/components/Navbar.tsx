@@ -130,10 +130,10 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenInstallModal, isInstalled 
           >
             <HalabaCrest size={0} className="w-[38px] h-[38px] sm:w-[44px] sm:h-[44px]" showGlow />
             <div className="flex flex-col shrink-0 min-w-max leading-tight">
-              <span className="font-extrabold text-base sm:text-xl 2xl:text-2xl tracking-wider text-white group-hover:text-red-400 transition-colors uppercase font-sports whitespace-nowrap select-none">
+              <span className="font-extrabold text-lg sm:text-2xl tracking-wider text-white group-hover:text-red-400 transition-colors uppercase font-sports whitespace-nowrap select-none">
                 HALABA CITY FC
               </span>
-              <span className="text-[11px] sm:text-xs font-semibold tracking-wide text-emerald-400 flex items-center gap-1 whitespace-nowrap select-none">
+              <span className="text-xs sm:text-sm font-semibold tracking-normal text-emerald-400 flex items-center gap-1.5 whitespace-nowrap select-none">
                 <span>በርበሬዎቹ</span>
                 <span className="text-neutral-500 font-normal">|</span>
                 <span className="text-[#f5c542]">{language === 'am' ? 'ይፋዊ ድረ-ገጽ' : 'Berberewochu'}</span>
@@ -152,7 +152,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenInstallModal, isInstalled 
                     href={getPageHref(item.id)}
                     onClick={(e) => handleNavClick(item.id, e)}
                     aria-current={isActive ? 'page' : undefined}
-                    className={`px-1.5 2xl:px-3 py-2 rounded-md text-xs 2xl:text-sm font-semibold transition-all duration-150 flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                    className={`px-2 2xl:px-3 py-2 rounded-md text-sm font-semibold transition-all duration-150 flex items-center gap-1 whitespace-nowrap shrink-0 ${
                       isActive
                         ? 'bg-red-600 text-white shadow-md shadow-red-900/40'
                         : 'text-neutral-200 hover:text-white hover:bg-neutral-800/80'
@@ -210,9 +210,9 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenInstallModal, isInstalled 
             {/* Donate CTA Button */}
             <button
               onClick={openDonationModal}
-              className="px-2.5 2xl:px-3.5 py-2 rounded-md btn-donate-emerald font-bold text-xs 2xl:text-sm tracking-wide transition-all active:scale-95 flex items-center gap-1.5 font-sports uppercase whitespace-nowrap shrink-0"
+              className="px-3 2xl:px-4 py-2 rounded-md btn-donate-emerald font-bold text-sm tracking-wide transition-all active:scale-95 flex items-center gap-1.5 font-sans whitespace-nowrap shrink-0"
             >
-              <Heart className="w-3.5 h-3.5 fill-emerald-400" />
+              <Heart className="w-4 h-4 fill-emerald-400" />
               <span>{t.navDonate}</span>
             </button>
 
@@ -220,7 +220,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenInstallModal, isInstalled 
             <a
               href={getPageHref('membership')}
               onClick={(e) => handleNavClick('membership', e)}
-              className="px-2.5 2xl:px-4 py-2 rounded-md btn-membership-join font-bold text-xs 2xl:text-sm tracking-wide shadow-md shadow-red-950/60 hover:shadow-red-800/40 transition-all transform active:scale-95 flex items-center gap-1.5 font-sports uppercase whitespace-nowrap shrink-0"
+              className="px-3 2xl:px-4 py-2 rounded-md btn-membership-join font-bold text-sm tracking-wide shadow-md shadow-red-950/60 hover:shadow-red-800/40 transition-all transform active:scale-95 flex items-center gap-1.5 font-sans whitespace-nowrap shrink-0"
             >
               <UserPlus className="w-4 h-4" />
               <span>{t.navJoinBtn}</span>

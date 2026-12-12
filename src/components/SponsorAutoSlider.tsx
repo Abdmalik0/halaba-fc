@@ -89,15 +89,15 @@ export const SponsorAutoSlider: React.FC<SponsorAutoSliderProps> = ({
   const safeWebsiteUrl = getSafeExternalUrl(currentSponsor.websiteUrl);
 
   const sponsorCardContent = (
-    <div className="flex items-center justify-center gap-3 sm:gap-4 px-2 py-1 rounded-xl hover:bg-white/5 transition-colors min-w-0 max-w-full">
+    <div className="flex items-center justify-center gap-3.5 sm:gap-5 px-3 py-1.5 rounded-xl hover:bg-white/5 transition-colors min-w-0 max-w-full">
       {hasImageError || !safeImageUrl ? (
         isNetVibe ? (
-          <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-neutral-900 border border-neutral-700/80 flex items-center justify-center shrink-0">
-            <NetVibeSvgEmblem sizePx={30} />
+          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-neutral-900 border border-neutral-700/80 flex items-center justify-center shrink-0">
+            <NetVibeSvgEmblem sizePx={32} />
           </div>
         ) : (
-          <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-red-600/20 border border-red-500/40 flex items-center justify-center text-amber-400 shrink-0">
-            <ShieldCheck className="w-5 h-5" />
+          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-red-600/20 border border-red-500/40 flex items-center justify-center text-amber-400 shrink-0">
+            <ShieldCheck className="w-6 h-6" />
           </div>
         )
       ) : (
@@ -120,16 +120,16 @@ export const SponsorAutoSlider: React.FC<SponsorAutoSliderProps> = ({
       )}
 
       <div className="min-w-0 text-left">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <span className="font-sports font-black text-base sm:text-xl text-white uppercase tracking-wide leading-tight truncate">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="font-sans font-extrabold text-base sm:text-xl text-white tracking-normal leading-snug truncate">
             {localizedName}
           </span>
           {safeWebsiteUrl && (
-            <ExternalLink className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
+            <ExternalLink className="w-4 h-4 text-neutral-400 shrink-0" />
           )}
         </div>
         {localizedTier && (
-          <span className="block text-[11px] sm:text-xs font-semibold text-emerald-400 truncate mt-0.5">
+          <span className="block text-xs sm:text-sm font-semibold text-emerald-400 truncate mt-1">
             {localizedTier}
           </span>
         )}
@@ -148,10 +148,10 @@ export const SponsorAutoSlider: React.FC<SponsorAutoSliderProps> = ({
       aria-label={t.ourSponsorsTitle || 'Our Sponsors & Partners'}
     >
       <div className="sponsor-strip-border p-[1px] rounded-2xl shadow-2xl">
-        <div className="sponsor-strip-inner backdrop-blur-md rounded-[15px] px-2.5 sm:px-5 py-3 sm:py-3.5 relative">
+        <div className="sponsor-strip-inner backdrop-blur-md rounded-[15px] px-4 sm:px-7 py-5 sm:py-6 relative">
           {/* Centered Gold Title + Optional Admin Edit Posters Button */}
-          <div className="relative flex items-center justify-center mb-2 sm:mb-2.5 min-h-[20px]">
-            <h2 className="text-xs sm:text-sm font-sports font-black uppercase tracking-[0.16em] text-[#f5c542] text-center">
+          <div className="relative flex items-center justify-center mb-4 sm:mb-5 min-h-[24px]">
+            <h2 className="text-sm sm:text-base font-sans font-extrabold uppercase tracking-[0.14em] text-[#f5c542] text-center">
               {t.ourSponsorsTitle || 'Our Sponsors & Partners'}
             </h2>
 
@@ -159,9 +159,9 @@ export const SponsorAutoSlider: React.FC<SponsorAutoSliderProps> = ({
               <button
                 type="button"
                 onClick={() => setCurrentPage('admin')}
-                className="absolute right-0 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-neutral-900/90 hover:bg-neutral-800 border border-amber-500/40 text-amber-300 text-[10px] font-sports font-bold uppercase tracking-wider transition-colors cursor-pointer"
+                className="absolute right-0 top-1/2 -translate-y-1/2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-neutral-900/90 hover:bg-neutral-800 border border-amber-500/40 text-amber-300 text-xs font-sans font-bold uppercase tracking-wider transition-colors cursor-pointer"
               >
-                <Pencil className="w-2.5 h-2.5" />
+                <Pencil className="w-3 h-3" />
                 <span className="hidden sm:inline">
                   {language === 'am' ? 'አርትዕ' : 'Edit Posters'}
                 </span>
@@ -170,13 +170,13 @@ export const SponsorAutoSlider: React.FC<SponsorAutoSliderProps> = ({
           </div>
 
           {/* Single Sponsor Slide Row */}
-          <div className="flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center justify-between gap-3 sm:gap-5">
             <button
               type="button"
               onClick={handlePrev}
               disabled={totalSponsors <= 1}
               aria-label="Previous sponsor"
-              className="w-8 h-9 sm:w-9 sm:h-10 rounded-lg flex items-center justify-center text-neutral-200 hover:text-white hover:bg-white/10 transition-colors shrink-0 disabled:opacity-30 cursor-pointer"
+              className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center text-neutral-200 hover:text-white hover:bg-white/10 transition-colors shrink-0 disabled:opacity-30 cursor-pointer"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
@@ -204,7 +204,7 @@ export const SponsorAutoSlider: React.FC<SponsorAutoSliderProps> = ({
               onClick={handleNext}
               disabled={totalSponsors <= 1}
               aria-label="Next sponsor"
-              className="w-8 h-9 sm:w-9 sm:h-10 rounded-lg flex items-center justify-center text-neutral-200 hover:text-white hover:bg-white/10 transition-colors shrink-0 disabled:opacity-30 cursor-pointer"
+              className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center text-neutral-200 hover:text-white hover:bg-white/10 transition-colors shrink-0 disabled:opacity-30 cursor-pointer"
             >
               <ChevronRight className="w-5 h-5" />
             </button>
@@ -212,7 +212,7 @@ export const SponsorAutoSlider: React.FC<SponsorAutoSliderProps> = ({
 
           {/* Subtle Slide Indicator Dots */}
           {totalSponsors > 1 && (
-            <div className="mt-2 flex items-center justify-center gap-1.5">
+            <div className="mt-4 flex items-center justify-center gap-2">
               {activeSponsors.map((s, idx) => (
                 <button
                   key={s.id}

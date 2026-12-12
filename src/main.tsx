@@ -14,6 +14,14 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
     }).catch(() => {});
   } else {
     try {
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      let reloadingOnSwUpdate = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController || reloadingOnSwUpdate) return;
+        reloadingOnSwUpdate = true;
+        window.location.reload();
+      });
+
       const updateSW = registerSW({
         onNeedRefresh() {
           console.log('HALABA City FC app update available. Applying update...');
