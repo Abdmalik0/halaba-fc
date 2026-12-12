@@ -469,6 +469,27 @@ const MainApp: React.FC = () => {
 };
 
 export default function App() {
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const bootEl = document.getElementById('halaba-boot-screen');
+    if (!bootEl) return;
+
+    let rafId: number | null = null;
+    let removeTimer: number | null = null;
+
+    rafId = window.requestAnimationFrame(() => {
+      bootEl.classList.add('halaba-boot-exit');
+      removeTimer = window.setTimeout(() => {
+        bootEl.remove();
+      }, 240);
+    });
+
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      if (removeTimer !== null) window.clearTimeout(removeTimer);
+    };
+  }, []);
+
   return (
     <ErrorBoundary>
       <ClubProvider>

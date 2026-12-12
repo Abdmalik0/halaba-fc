@@ -1,8 +1,17 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: 'Barlow Condensed Fallback';
+  src: local('Arial Narrow'), local('Roboto Condensed'), local('Helvetica Neue'), local('Arial');
+  size-adjust: 84%;
+  ascent-override: 108%;
+  descent-override: 26%;
+  line-gap-override: 0%;
+}
+
 @layer utilities {
   .font-sports {
-    font-family: 'Barlow Condensed', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: 'Barlow Condensed', 'Barlow Condensed Fallback', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     letter-spacing: 0.04em;
   }
   .font-ethiopic {
@@ -11,6 +20,19 @@
   .text-xxs {
     font-size: 0.68rem;
     line-height: 0.9rem;
+  }
+  .seo-prerender-only {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip: rect(0, 0, 0, 0) !important;
+    clip-path: inset(50%) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+    pointer-events: none !important;
   }
 }
 
@@ -264,6 +286,19 @@ select,
    HERO STADIUM BACKGROUND WITH UNIFIED MULTI-LAYER CSS STACK
    Rock-solid consistency across Google Chrome, Samsung Internet, and older Android
    ========================================================================== */
+.hero-stadium-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 52% 55%;
+}
+
+@media (min-width: 768px) {
+  .hero-stadium-img {
+    object-position: 50% 56%;
+  }
+}
+
 .hero-background {
   position: absolute;
   top: 0;
@@ -274,15 +309,77 @@ select,
   height: 100%;
   pointer-events: none;
   z-index: 0;
-  /* Translucent gradient overlay over the <picture> stadium hero image */
   background-color: transparent;
-  background-image: linear-gradient(
-    to bottom,
-    rgba(10, 10, 10, 0.58) 0%,
-    rgba(30, 3, 5, 0.66) 45%,
-    rgba(10, 10, 10, 0.92) 85%,
-    #0a0a0a 100%
-  );
+  background-image:
+    radial-gradient(ellipse 66% 46% at 50% 34%, rgba(5, 6, 9, 0.72) 0%, rgba(7, 8, 11, 0.36) 54%, rgba(7, 8, 11, 0.08) 84%),
+    linear-gradient(
+      to bottom,
+      rgba(7, 8, 11, 0.54) 0%,
+      rgba(8, 9, 12, 0.46) 35%,
+      rgba(10, 10, 12, 0.56) 68%,
+      rgba(10, 10, 10, 0.90) 93%,
+      #0a0a0a 100%
+    );
+}
+
+.btn-hero-green {
+  background-color: #0e8a43 !important;
+  background-image: -webkit-linear-gradient(top, #16a34a, #0e7c3a) !important;
+  background-image: linear-gradient(to bottom, #16a34a, #0e7c3a) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(74, 222, 128, 0.42) !important;
+}
+.btn-hero-green:hover {
+  background-color: #16a34a !important;
+  background-image: -webkit-linear-gradient(top, #22c55e, #15803d) !important;
+  background-image: linear-gradient(to bottom, #22c55e, #15803d) !important;
+}
+
+.btn-hero-orange {
+  background-color: #ea7114 !important;
+  background-image: -webkit-linear-gradient(top, #f97316, #d96209) !important;
+  background-image: linear-gradient(to bottom, #f97316, #d96209) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(253, 186, 116, 0.45) !important;
+}
+.btn-hero-orange:hover {
+  background-color: #f97316 !important;
+  background-image: -webkit-linear-gradient(top, #fb923c, #ea580c) !important;
+  background-image: linear-gradient(to bottom, #fb923c, #ea580c) !important;
+}
+
+.btn-hero-black {
+  background-color: #101114 !important;
+  background-image: -webkit-linear-gradient(top, #1b1c20, #0d0e10) !important;
+  background-image: linear-gradient(to bottom, #1b1c20, #0d0e10) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(115, 115, 115, 0.45) !important;
+}
+.btn-hero-black:hover {
+  background-color: #1c1d22 !important;
+  border-color: rgba(239, 68, 68, 0.65) !important;
+}
+
+.sponsor-strip-border {
+  background-color: #262626;
+  background-image: -webkit-linear-gradient(left, rgba(220, 38, 38, 0.7), rgba(245, 158, 11, 0.3), rgba(16, 185, 129, 0.7));
+  background-image: linear-gradient(90deg, rgba(220, 38, 38, 0.7) 0%, rgba(245, 158, 11, 0.3) 50%, rgba(16, 185, 129, 0.7) 100%);
+}
+
+.sponsor-strip-inner {
+  background-color: rgba(11, 12, 15, 0.88);
+}
+
+.next-match-card-shell {
+  background-color: #0e1012;
+  background-image:
+    radial-gradient(circle at 85% 20%, rgba(16, 185, 129, 0.22) 0%, rgba(14, 16, 18, 0) 58%),
+    radial-gradient(circle at 12% 88%, rgba(220, 38, 38, 0.22) 0%, rgba(14, 16, 18, 0) 54%),
+    linear-gradient(125deg, #170d0e 0%, #0e1112 48%, #091d14 100%);
+}
+
+.next-match-ribbon {
+  clip-path: polygon(0 0, 100% 0, 89% 100%, 0% 100%);
 }
 
 /* ==========================================================================

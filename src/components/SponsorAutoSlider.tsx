@@ -4,40 +4,34 @@ import { Sponsor } from '../types';
 import {
   ChevronLeft,
   ChevronRight,
-  ExternalLink,
   ShieldCheck,
-  Award,
-  Sparkles,
-  Pause,
-  Play,
-  Layers,
+  Pencil,
+  ExternalLink,
 } from 'lucide-react';
 import { NetVibeSvgEmblem } from './NetVibeLogo';
 import { getSafeExternalUrl, getSafeImageUrl } from '../utils/url';
 
 interface SponsorAutoSliderProps {
   className?: string;
-  autoPlayInterval?: number; // ms, default 4200
+  autoPlayInterval?: number;
 }
 
 export const SponsorAutoSlider: React.FC<SponsorAutoSliderProps> = ({
   className = '',
   autoPlayInterval = 4500,
 }) => {
-  const { sponsors, language, setCurrentPage, isAdminLoggedIn } = useClub();
+  const { t, sponsors, language, setCurrentPage, isAdminLoggedIn } = useClub();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [imageErrorMap, setImageErrorMap] = useState<Record<string, boolean>>({});
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const timerRef = useRef<number | null>(null);
 
-  // Filter only active sponsors, sorted by order
   const activeSponsors = sponsors
     .filter((s) => s.active !== false)
     .sort((a, b) => (a.order || 0) - (b.order || 0));
 
   const totalSponsors = activeSponsors.length;
 
-  // Next / Prev slide handlers
   const handleNext = () => {
     if (totalSponsors <= 1) return;
     setCurrentIndex((prev) => (prev + 1) % totalSponsors);
@@ -48,20 +42,20 @@ export const SponsorAutoSlider: React.FC<SponsorAutoSliderProps> = ({
     setCurrentIndex((prev) => (prev - 1 + totalSponsors) % totalSponsors);
   };
 
-  // Autoplay effect
   useEffect(() => {
     if (isPaused || totalSponsors <= 1) return;
 
-    timerRef.current = setInterval(() => {
+    timerRef.current = window.setInterval(() => {
       setCurrentIndex((prev) => (prev + 1) % totalSponsors);
     }, autoPlayInterval);
 
     return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
+      if (timerRef.current !== null) {
+        window.clearInterval(timerRef.current);
+      }
     };
-  }, [isPaused, totalSponsors, autoPlayInterval, currentIndex]);
+  }, [isPaused, totalSponsors, autoPlayInterval]);
 
-  // Keep index in range if sponsors list changes
   useEffect(() => {
     if (currentIndex >= totalSponsors && totalSponsors > 0) {
       setCurrentIndex(0);
@@ -90,253 +84,150 @@ export const SponsorAutoSlider: React.FC<SponsorAutoSliderProps> = ({
       ? currentSponsor.tierAm
       : currentSponsor.tier;
 
-  const localizedDesc =
-    language === 'am' && currentSponsor.descriptionAm
-      ? currentSponsor.descriptionAm
-      : currentSponsor.description;
-
   const hasImageError = Boolean(imageErrorMap[currentSponsor.id]);
   const safeImageUrl = getSafeImageUrl(currentSponsor.imageUrl);
   const safeWebsiteUrl = getSafeExternalUrl(currentSponsor.websiteUrl);
 
+  const sponsorCardContent = (
+    <div className="flex items-center justify-center gap-3 sm:gap-4 px-2 py-1 rounded-xl hover:bg-white/5 transition-colors min-w-0 max-w-full">
+      {hasImageError || !safeImageUrl ? (
+        isNetVibe ? (
+          <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-neutral-900 border border-neutral-700/80 flex items-center justify-center shrink-0">
+            <NetVibeSvgEmblem sizePx={30} />
+          </div>
+        ) : (
+          <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-red-600/20 border border-red-500/40 flex items-center justify-center text-amber-400 shrink-0">
+            <ShieldCheck className="w-5 h-5" />
+          </div>
+        )
+      ) : (
+        <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-neutral-900/90 border border-neutral-700/70 overflow-hidden flex items-center justify-center shrink-0 shadow-md">
+          <img
+            key={currentSponsor.id}
+            src={safeImageUrl}
+            alt={localizedName}
+            width={56}
+            height={56}
+            loading="eager"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover"
+            onError={() => {
+              setImageErrorMap((prev) => ({ ...prev, [currentSponsor.id]: true }));
+            }}
+          />
+        </div>
+      )}
+
+      <div className="min-w-0 text-left">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="font-sports font-black text-base sm:text-xl text-white uppercase tracking-wide leading-tight truncate">
+            {localizedName}
+          </span>
+          {safeWebsiteUrl && (
+            <ExternalLink className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
+          )}
+        </div>
+        {localizedTier && (
+          <span className="block text-[11px] sm:text-xs font-semibold text-emerald-400 truncate mt-0.5">
+            {localizedTier}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+
   return (
     <div
-      className={`w-full max-w-5xl mx-auto my-6 select-none ${className}`}
+      className={`w-full max-w-4xl mx-auto select-none ${className}`}
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
+      onFocus={() => setIsPaused(true)}
+      onBlur={() => setIsPaused(false)}
       role="region"
-      aria-label="Official Club Sponsors & Partners Carousel"
+      aria-label={t.ourSponsorsTitle || 'Our Sponsors & Partners'}
     >
-      {/* Header bar / Title with live controls */}
-      <div className="flex items-center justify-between mb-2.5 px-2">
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xxs font-sports font-bold uppercase tracking-wider">
-            <Award className="w-3 h-3 text-amber-400" />
-            <span>
-              {language === 'am'
-                ? 'ይፋዊ የክለቡ ስፖንሰሮችና አጋሮች'
-                : language === 'om'
-                ? 'Ispoonsaroota fi Hiriyoota Seera Qabeeyyii'
-                : 'Official Club Sponsors & Partners'}
-            </span>
+      <div className="sponsor-strip-border p-[1px] rounded-2xl shadow-2xl">
+        <div className="sponsor-strip-inner backdrop-blur-md rounded-[15px] px-2.5 sm:px-5 py-3 sm:py-3.5 relative">
+          {/* Centered Gold Title + Optional Admin Edit Posters Button */}
+          <div className="relative flex items-center justify-center mb-2 sm:mb-2.5 min-h-[20px]">
+            <h2 className="text-xs sm:text-sm font-sports font-black uppercase tracking-[0.16em] text-[#f5c542] text-center">
+              {t.ourSponsorsTitle || 'Our Sponsors & Partners'}
+            </h2>
+
+            {isAdminLoggedIn && (
+              <button
+                type="button"
+                onClick={() => setCurrentPage('admin')}
+                className="absolute right-0 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-neutral-900/90 hover:bg-neutral-800 border border-amber-500/40 text-amber-300 text-[10px] font-sports font-bold uppercase tracking-wider transition-colors cursor-pointer"
+              >
+                <Pencil className="w-2.5 h-2.5" />
+                <span className="hidden sm:inline">
+                  {language === 'am' ? 'አርትዕ' : 'Edit Posters'}
+                </span>
+              </button>
+            )}
           </div>
-          <span className="text-xxs text-neutral-400 font-mono hidden sm:inline">
-            ({currentIndex + 1} / {totalSponsors})
-          </span>
-        </div>
 
-        <div className="flex items-center gap-1.5">
-          {/* Pause / Play toggle */}
-          <button
-            onClick={() => setIsPaused(!isPaused)}
-            title={isPaused ? 'Resume auto-play' : 'Pause auto-play'}
-            className="p-1.5 rounded-lg bg-neutral-900/80 hover:bg-neutral-800 text-neutral-400 hover:text-white border border-neutral-800 text-xxs transition-colors"
-            aria-label={isPaused ? 'Resume auto-play' : 'Pause auto-play'}
-          >
-            {isPaused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
-          </button>
-
-          {/* Admin shortcut if logged in */}
-          {isAdminLoggedIn && (
+          {/* Single Sponsor Slide Row */}
+          <div className="flex items-center justify-between gap-2 sm:gap-4">
             <button
-              onClick={() => setCurrentPage('admin')}
-              className="text-xxs text-amber-400 hover:text-amber-300 px-2 py-1 rounded bg-neutral-900 border border-amber-500/30 font-sports font-bold tracking-wider uppercase transition-colors"
+              type="button"
+              onClick={handlePrev}
+              disabled={totalSponsors <= 1}
+              aria-label="Previous sponsor"
+              className="w-8 h-9 sm:w-9 sm:h-10 rounded-lg flex items-center justify-center text-neutral-200 hover:text-white hover:bg-white/10 transition-colors shrink-0 disabled:opacity-30 cursor-pointer"
             >
-              {language === 'am' ? 'ስፖንሰሮችን አርትዕ' : 'Edit Posters'}
+              <ChevronLeft className="w-5 h-5" />
             </button>
-          )}
 
-          {/* Prev / Next Arrows */}
-          <button
-            onClick={handlePrev}
-            className="p-1.5 rounded-lg bg-neutral-900/90 hover:bg-neutral-800 text-neutral-300 hover:text-white border border-neutral-700/80 transition-all hover:scale-105 active:scale-95"
-            aria-label="Previous sponsor"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <button
-            onClick={handleNext}
-            className="p-1.5 rounded-lg bg-neutral-900/90 hover:bg-neutral-800 text-neutral-300 hover:text-white border border-neutral-700/80 transition-all hover:scale-105 active:scale-95"
-            aria-label="Next sponsor"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
-
-      {/* Main Large Auto-Slide Billboard / Card */}
-      <div 
-        className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-neutral-900 bg-gradient-to-br from-neutral-900 via-neutral-900/95 to-neutral-950 border border-neutral-700/70 shadow-2xl transition-all duration-500 hover:border-red-500/40"
-        style={{ backgroundColor: '#171717' }}
-      >
-        {/* Ambient colored backdrop glow */}
-        <div
-          className="absolute -top-24 -right-24 w-72 h-72 rounded-full blur-3xl pointer-events-none opacity-20 transition-all duration-700"
-          style={{
-            background: isNetVibe
-              ? 'radial-gradient(circle, #00d2ff, #0055ff)'
-              : 'radial-gradient(circle, #dc2626, #f59e0b)',
-          }}
-        />
-        <div
-          className="absolute -bottom-24 -left-24 w-72 h-72 rounded-full blur-3xl pointer-events-none opacity-15 transition-all duration-700"
-          style={{
-            background: isNetVibe
-              ? 'radial-gradient(circle, #3b82f6, #1e3a8a)'
-              : 'radial-gradient(circle, #059669, #047857)',
-          }}
-        />
-
-        {/* Poster Content Area (Responsive Grid Layout: Big Poster + Branded Info) */}
-        <div className="relative z-10 flex flex-col md:flex-row items-stretch min-h-[200px] sm:min-h-[230px] md:min-h-[260px]">
-          {/* Left / Top: High-prominence Poster Display */}
-          <div className="relative md:w-5/12 lg:w-4/12 bg-neutral-950/90 p-4 sm:p-6 flex items-center justify-center overflow-hidden border-b md:border-b-0 md:border-r border-neutral-800/80 group">
-            {/* Background texture watermark */}
-            <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:16px_16px]" />
-
-            {/* Poster / Logo Showcase */}
-            <div className="relative z-10 w-full h-40 sm:h-48 md:h-52 flex items-center justify-center rounded-2xl bg-neutral-900/80 border border-neutral-800 p-3 shadow-inner overflow-hidden">
-              {hasImageError || !safeImageUrl ? (
-                /* Fallback poster when image cannot be displayed */
-                <div className="flex flex-col items-center justify-center text-center p-4">
-                  {isNetVibe ? (
-                    <NetVibeSvgEmblem sizePx={72} />
-                  ) : (
-                    <div className="w-16 h-16 rounded-2xl bg-red-600/20 border border-red-500/40 flex items-center justify-center text-red-400 mb-2">
-                      <ShieldCheck className="w-8 h-8" />
-                    </div>
-                  )}
-                  <span className="font-sports font-bold text-sm text-white uppercase mt-2">
-                    {localizedName}
-                  </span>
-                  <span className="text-xxs text-amber-400 font-semibold uppercase">
-                    {localizedTier}
-                  </span>
-                </div>
-              ) : (
-                <img
-                  key={currentSponsor.id}
-                  src={safeImageUrl}
-                  alt={`${currentSponsor.name} official poster`}
-                  width={260}
-                  height={208}
-                  decoding="async"
-                  className="max-h-full max-w-full object-contain filter drop-shadow-md transition-transform duration-500 group-hover:scale-105"
-                  onError={() => {
-                    setImageErrorMap((prev) => ({ ...prev, [currentSponsor.id]: true }));
-                  }}
-                  loading="eager"
-                />
-              )}
-
-              {/* Verified Partner Stamp overlay */}
-              <div className="absolute top-2 left-2 flex items-center gap-1 px-2 py-0.5 rounded-full bg-neutral-950/80 backdrop-blur-md border border-neutral-700/80 text-xxs text-neutral-300 font-semibold">
-                <Sparkles className="w-2.5 h-2.5 text-amber-400" />
-                <span className="uppercase tracking-wider text-[10px]">
-                  {language === 'am' ? 'የተረጋገጠ አጋር' : 'Verified Partner'}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Right / Bottom: Sponsor Detail, Description & Actions */}
-          <div className="flex-1 p-5 sm:p-7 flex flex-col justify-between text-left">
-            <div>
-              {/* Category / Tier Badge */}
-              <div className="flex flex-wrap items-center gap-2 mb-2">
-                <span
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-sports font-bold tracking-wider uppercase border ${
-                    isNetVibe
-                      ? 'bg-cyan-500/10 border-cyan-500/40 text-cyan-300 shadow-sm shadow-cyan-950/50'
-                      : 'bg-red-600/15 border-red-500/40 text-red-300 shadow-sm shadow-red-950/50'
-                  }`}
-                >
-                  <Award className="w-3.5 h-3.5" />
-                  <span>{localizedTier}</span>
-                </span>
-
-                {isNetVibe && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-500/15 border border-blue-400/40 text-blue-300 text-xxs font-bold uppercase">
-                    <Sparkles className="w-3 h-3 text-cyan-400" />
-                    <span>
-                      {language === 'am' ? 'መተግበሪያውን ያበለፀገ' : 'App Developer'}
-                    </span>
-                  </span>
-                )}
-              </div>
-
-              {/* Sponsor Name */}
-              <h2 className="text-2xl sm:text-3xl font-sports font-black text-white tracking-wide uppercase drop-shadow-sm">
-                {localizedName}
-              </h2>
-
-              {/* Description / Mission statement */}
-              {localizedDesc && (
-                <p className="mt-2.5 text-xs sm:text-sm text-neutral-300 leading-relaxed font-normal max-w-2xl">
-                  {localizedDesc}
-                </p>
-              )}
-            </div>
-
-            {/* Bottom Row: Link Button & Status Info */}
-            <div className="mt-5 pt-4 border-t border-neutral-800/80 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-xxs text-neutral-400">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                <span>
-                  {language === 'am'
-                    ? 'ኦፊሴላዊ የሀላባ ከተማ እግር ኳስ ክለብ አጋር'
-                    : 'Official Halaba City FC Sponsor & Technology Partner'}
-                </span>
-              </div>
-
-              {safeWebsiteUrl && (
+            <div className="flex-1 min-w-0 flex items-center justify-center">
+              {safeWebsiteUrl ? (
                 <a
                   href={safeWebsiteUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl btn-secondary-amber text-white font-sports font-bold text-xs uppercase tracking-wider shadow-lg shadow-red-950/50 transition-all hover:scale-102 active:scale-95 group"
+                  title={localizedName}
+                  className="max-w-full min-w-0"
                 >
-                  <span>
-                    {language === 'am'
-                      ? 'አጋሩን ይጎብኙ'
-                      : language === 'om'
-                      ? 'Dhaabbata Daawwadhaa'
-                      : 'Visit Partner'}
-                  </span>
-                  <ExternalLink className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                  {sponsorCardContent}
                 </a>
+              ) : (
+                <div title={localizedName} className="max-w-full min-w-0">
+                  {sponsorCardContent}
+                </div>
               )}
             </div>
-          </div>
-        </div>
 
-        {/* Carousel Slide Indicators & Auto-Play Progress Bar */}
-        <div className="bg-neutral-950/70 border-t border-neutral-800/60 px-4 py-1.5 flex items-center justify-between">
-          <div className="flex items-center gap-0.5">
-            {activeSponsors.map((s, idx) => (
-              <button
-                key={s.id}
-                onClick={() => setCurrentIndex(idx)}
-                className="p-2 flex items-center justify-center focus:outline-none"
-                aria-label={`Go to slide ${idx + 1}: ${s.name}`}
-              >
-                <span
-                  className={`block transition-all duration-300 rounded-full ${
+            <button
+              type="button"
+              onClick={handleNext}
+              disabled={totalSponsors <= 1}
+              aria-label="Next sponsor"
+              className="w-8 h-9 sm:w-9 sm:h-10 rounded-lg flex items-center justify-center text-neutral-200 hover:text-white hover:bg-white/10 transition-colors shrink-0 disabled:opacity-30 cursor-pointer"
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Subtle Slide Indicator Dots */}
+          {totalSponsors > 1 && (
+            <div className="mt-2 flex items-center justify-center gap-1.5">
+              {activeSponsors.map((s, idx) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setCurrentIndex(idx)}
+                  aria-label={`Show sponsor ${idx + 1}: ${s.name}`}
+                  className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
                     idx === currentIndex
-                      ? 'w-6 h-2 btn-secondary-amber'
-                      : 'w-2 h-2 bg-neutral-600 hover:bg-neutral-400'
+                      ? 'w-5 bg-[#f5c542]'
+                      : 'w-1.5 bg-neutral-600 hover:bg-neutral-400'
                   }`}
                 />
-              </button>
-            ))}
-          </div>
-
-          <div className="text-xxs text-neutral-400 font-mono flex items-center gap-1">
-            <Layers className="w-3 h-3 text-neutral-400" />
-            <span>
-              {language === 'am' ? 'ስፖንሰር' : 'Sponsor'} {currentIndex + 1} / {totalSponsors}
-            </span>
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>

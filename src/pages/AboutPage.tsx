@@ -209,7 +209,7 @@ export const AboutPage: React.FC = () => {
       </div>
 
       {/* 5. Squad Roster */}
-      <div className="space-y-6">
+      <div id="squad-roster" className="space-y-6 scroll-mt-24">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-neutral-800">
           <div>
             <h2 className="font-sports font-black text-3xl sm:text-4xl text-white uppercase tracking-wider">

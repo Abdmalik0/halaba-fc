@@ -1,6 +1,8 @@
 const heroStadium = '/assets/aistudio/Halaba_stadium_7099f5cf.jpeg';
 const heroStadiumWebp = '/assets/aistudio/Halaba_stadium_7099f5cf.jpeg';
 const heroStadiumMobile = '/assets/aistudio/Halaba_stadium_7099f5cf.jpeg';
+const nightStadiumHero = '/images/night_stadium_hero.webp';
+const nightStadiumHeroMobile = '/images/night_stadium_hero_mobile.webp';
 import matchAction from './halaba_match_action_1792217992379.webp';
 import academyTraining from './halaba_academy_training_1792218005519.webp';
 import squadLineup from './halaba_squad_lineup_1792272200487.webp';
@@ -26,6 +28,8 @@ export const ClubImages = {
   heroStadium,
   heroStadiumWebp,
   heroStadiumMobile,
+  nightStadiumHero,
+  nightStadiumHeroMobile,
   heroStadiumJpg: heroStadium,
   matchAction,
   academyTraining,

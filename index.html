@@ -95,8 +95,8 @@
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
 
     <!-- Preload Critical Above-the-Fold Hero & Crest Assets -->
-    <link rel="preload" as="image" href="./images/halaba_stadium_hero_mobile.webp" media="(max-width: 767px)" fetchpriority="high" />
-    <link rel="preload" as="image" href="./images/halaba_stadium_hero.webp" media="(min-width: 768px)" fetchpriority="high" />
+    <link rel="preload" as="image" href="./images/night_stadium_hero_mobile.webp" media="(max-width: 767px)" fetchpriority="high" />
+    <link rel="preload" as="image" href="./images/night_stadium_hero.webp" media="(min-width: 768px)" fetchpriority="high" />
     <link rel="preload" as="image" href="./images/halaba-crest-260.webp" fetchpriority="high" />
 
     <!-- Non-Blocking Web Fonts -->
@@ -113,9 +113,246 @@
         href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=Inter:wght@400;500;600;700&family=Noto+Sans+Ethiopic:wght@400;600;700&display=swap"
         rel="stylesheet"
       />
+      <style>
+        #halaba-boot-screen { display: none !important; }
+        .seo-prerender-only {
+          position: static !important;
+          width: auto !important;
+          height: auto !important;
+          margin: 0 auto !important;
+          padding: 1.5rem !important;
+          max-width: 64rem !important;
+          overflow: visible !important;
+          clip: auto !important;
+          clip-path: none !important;
+          white-space: normal !important;
+        }
+      </style>
     </noscript>
+
+    <!-- Critical First-Paint CSS: prevents dark plain-text flash & CLS before external CSS/JS arrive -->
+    <style id="halaba-critical-css">
+      @font-face {
+        font-family: 'Barlow Condensed Fallback';
+        src: local('Arial Narrow'), local('Roboto Condensed'), local('Helvetica Neue'), local('Arial');
+        size-adjust: 84%;
+        ascent-override: 108%;
+        descent-override: 26%;
+        line-gap-override: 0%;
+      }
+      *, *::before, *::after {
+        box-sizing: border-box;
+      }
+      html {
+        width: 100%;
+        height: 100%;
+        background-color: #0a0a0a;
+        color: #f5f5f5;
+        overflow-x: hidden;
+      }
+      body {
+        width: 100%;
+        min-height: 100%;
+        margin: 0;
+        padding: 0;
+        background-color: #0a0a0a;
+        color: #f5f5f5;
+        font-family: 'Inter', 'Noto Sans Ethiopic', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        overflow-x: hidden;
+      }
+      #root {
+        width: 100%;
+        min-height: 100%;
+        display: flex;
+        flex-direction: column;
+        position: relative;
+        background-color: #0a0a0a;
+      }
+      .seo-prerender-only {
+        position: absolute !important;
+        width: 1px !important;
+        height: 1px !important;
+        padding: 0 !important;
+        margin: -1px !important;
+        overflow: hidden !important;
+        clip: rect(0, 0, 0, 0) !important;
+        clip-path: inset(50%) !important;
+        white-space: nowrap !important;
+        border: 0 !important;
+        pointer-events: none !important;
+      }
+      #halaba-boot-screen {
+        position: fixed;
+        inset: 0;
+        z-index: 90;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1rem;
+        background-color: #0a0a0a;
+        background-image:
+          radial-gradient(circle at 50% 28%, rgba(185, 28, 28, 0.22) 0%, rgba(10, 10, 10, 0) 58%),
+          radial-gradient(circle at 50% 82%, rgba(5, 150, 105, 0.12) 0%, rgba(10, 10, 10, 0) 52%);
+        color: #f5f5f5;
+        user-select: none;
+        opacity: 1;
+        transition: opacity 220ms ease-out;
+      }
+      #halaba-boot-screen.halaba-boot-exit {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .halaba-boot-card {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        width: 100%;
+        max-width: 21rem;
+        padding: 2rem 1.75rem;
+        border-radius: 1.5rem;
+        background-color: rgba(23, 23, 23, 0.94);
+        border: 1px solid rgba(64, 64, 64, 0.72);
+        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.85);
+      }
+      .halaba-boot-crest-wrap {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 5.5rem;
+        height: 5.5rem;
+        margin-bottom: 1.25rem;
+      }
+      .halaba-boot-ring-outer {
+        position: absolute;
+        inset: -0.55rem;
+        border-radius: 9999px;
+        border: 2px dashed rgba(239, 68, 68, 0.55);
+        animation: halabaSpin 6s linear infinite;
+      }
+      .halaba-boot-ring-inner {
+        position: absolute;
+        inset: -0.2rem;
+        border-radius: 9999px;
+        border: 1px solid rgba(251, 191, 36, 0.35);
+        animation: halabaSpinReverse 4s linear infinite;
+      }
+      .halaba-boot-crest-badge {
+        position: relative;
+        width: 5rem;
+        height: 5rem;
+        border-radius: 9999px;
+        padding: 0.5rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: linear-gradient(180deg, #171717 0%, #0a0a0a 100%);
+        border: 1px solid rgba(82, 82, 82, 0.8);
+        box-shadow: 0 0 24px rgba(220, 38, 38, 0.35);
+      }
+      .halaba-boot-title {
+        margin: 0 0 0.25rem 0;
+        font-family: 'Barlow Condensed', 'Barlow Condensed Fallback', sans-serif;
+        font-size: 1.5rem;
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        line-height: 1.1;
+        text-transform: uppercase;
+        color: #ffffff;
+      }
+      .halaba-boot-subtitle {
+        margin: 0 0 1rem 0;
+        font-size: 0.78rem;
+        font-weight: 600;
+        letter-spacing: 0.03em;
+        color: #fbbf24;
+      }
+      .halaba-boot-track {
+        width: 11.5rem;
+        height: 0.375rem;
+        padding: 1px;
+        border-radius: 9999px;
+        background-color: #262626;
+        border: 1px solid rgba(64, 64, 64, 0.7);
+        overflow: hidden;
+      }
+      .halaba-boot-bar {
+        width: 48%;
+        height: 100%;
+        border-radius: 9999px;
+        background: linear-gradient(90deg, #ef4444 0%, #fbbf24 52%, #10b981 100%);
+        animation: halabaProgress 1.3s ease-in-out infinite;
+      }
+      .halaba-boot-caption {
+        margin-top: 0.75rem;
+        font-size: 0.6875rem;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: #a3a3a3;
+      }
+      @keyframes halabaSpin {
+        to { transform: rotate(360deg); }
+      }
+      @keyframes halabaSpinReverse {
+        to { transform: rotate(-360deg); }
+      }
+      @keyframes halabaProgress {
+        0% { transform: translateX(-85%); }
+        50% { transform: translateX(85%); }
+        100% { transform: translateX(-85%); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .halaba-boot-ring-outer,
+        .halaba-boot-ring-inner,
+        .halaba-boot-bar {
+          animation: none !important;
+        }
+        .halaba-boot-bar {
+          width: 70%;
+        }
+      }
+    </style>
   </head>
   <body class="bg-neutral-950 text-neutral-100 antialiased selection:bg-red-600 selection:text-white">
+    <div id="halaba-boot-screen" role="status" aria-live="polite" aria-label="Loading Halaba City FC Official Website">
+      <div class="halaba-boot-card">
+        <div class="halaba-boot-crest-wrap" aria-hidden="true">
+          <div class="halaba-boot-ring-outer"></div>
+          <div class="halaba-boot-ring-inner"></div>
+          <div class="halaba-boot-crest-badge">
+            <svg viewBox="0 0 500 540" width="56" height="56" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="hbShieldRed" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#e51821" />
+                  <stop offset="50%" stop-color="#c80815" />
+                  <stop offset="100%" stop-color="#96000a" />
+                </linearGradient>
+                <linearGradient id="hbRibbonGreen" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#088c3a" />
+                  <stop offset="100%" stop-color="#02431a" />
+                </linearGradient>
+              </defs>
+              <path d="M 140 40 Q 250 65 360 40 C 430 70 470 190 420 350 C 380 435 290 495 250 515 C 210 495 120 435 80 350 C 30 190 70 70 140 40 Z" fill="url(#hbShieldRed)" stroke="#ff4d4d" stroke-width="8" />
+              <path d="M 140 200 Q 250 205 360 200 C 400 280 380 375 250 430 C 120 375 100 280 140 200 Z" fill="#ffffff" />
+              <path d="M 240 218 C 215 220 185 245 188 285 C 190 325 210 365 235 375 C 220 365 210 330 212 285 C 214 248 230 228 240 218 Z" fill="#d30909" />
+              <path d="M 260 218 C 285 220 315 245 312 285 C 310 325 290 365 265 375 C 280 365 290 330 288 285 C 286 248 270 228 260 218 Z" fill="#d30909" />
+              <circle cx="250" cy="368" r="30" fill="#ffffff" stroke="#1f2937" stroke-width="4" />
+              <polygon points="250,356 261,364 257,378 243,378 239,364" fill="#111827" />
+              <path d="M 85 405 Q 250 490 415 405 L 415 445 Q 250 535 85 445 Z" fill="url(#hbRibbonGreen)" stroke="#f5b800" stroke-width="5" />
+            </svg>
+          </div>
+        </div>
+        <p class="halaba-boot-title">HALABA CITY FC</p>
+        <p class="halaba-boot-subtitle">ሀላባ ከተማ እግርኳስ ክለብ • በርበሬዎቹ</p>
+        <div class="halaba-boot-track" aria-hidden="true">
+          <div class="halaba-boot-bar"></div>
+        </div>
+        <span class="halaba-boot-caption">የኢትዮጵያ ፕሪሚየር ሊግ • Official Portal</span>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -26,6 +26,9 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('[ErrorBoundary caught an error]:', error, errorInfo);
+    if (typeof document !== 'undefined') {
+      document.getElementById('halaba-boot-screen')?.remove();
+    }
     // Auto-recover once from dynamic import failures caused by deployment or dev server module invalidation
     if (
       typeof window !== 'undefined' &&

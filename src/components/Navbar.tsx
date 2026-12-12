@@ -63,7 +63,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenInstallModal, isInstalled 
   };
 
   return (
-    <header className="sticky top-0 z-50 w-full overflow-x-clip bg-neutral-950/95 backdrop-blur-md border-b border-red-900/30 text-white shadow-xl">
+    <header className="sticky top-0 z-50 w-full overflow-x-clip bg-[#08090b]/95 backdrop-blur-md border-b border-neutral-800/80 text-white shadow-xl">
       {/* Top micro bar for Ethiopian identity and quick info */}
       <div className="bg-gradient-to-r from-red-950 via-neutral-900 to-green-950 text-xs px-4 py-1.5 border-b border-neutral-800/60 hidden sm:flex justify-between items-center text-neutral-300 overflow-hidden">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -119,24 +119,24 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenInstallModal, isInstalled 
       </div>
 
       {/* Main Navigation Bar */}
-      <div className="w-full px-3 sm:px-4">
-        <div className="flex items-center justify-between h-20 gap-2 xl:gap-3">
+      <div className="w-full px-3 sm:px-5 max-w-7xl mx-auto">
+        <div className="flex items-center justify-between h-16 sm:h-[72px] gap-2 xl:gap-3">
           {/* Brand Logo & Name */}
           <a
             href={getPageHref('home')}
             onClick={(e) => handleNavClick('home', e)}
-            className="flex items-center gap-2.5 group text-left focus:outline-none shrink-0"
+            className="flex items-center gap-2 sm:gap-2.5 group text-left focus:outline-none shrink-0"
             aria-label="HALABA City FC Home"
           >
-            <HalabaCrest size={44} showGlow />
-            <div className="flex flex-col shrink-0 min-w-max">
-              <span className="font-extrabold text-lg sm:text-xl 2xl:text-2xl tracking-wider text-white group-hover:text-red-400 transition-colors uppercase font-sports whitespace-nowrap select-none">
+            <HalabaCrest size={0} className="w-[38px] h-[38px] sm:w-[44px] sm:h-[44px]" showGlow />
+            <div className="flex flex-col shrink-0 min-w-max leading-tight">
+              <span className="font-extrabold text-base sm:text-xl 2xl:text-2xl tracking-wider text-white group-hover:text-red-400 transition-colors uppercase font-sports whitespace-nowrap select-none">
                 HALABA CITY FC
               </span>
               <span className="text-[11px] sm:text-xs font-semibold tracking-wide text-emerald-400 flex items-center gap-1 whitespace-nowrap select-none">
                 <span>በርበሬዎቹ</span>
-                <span className="text-neutral-400 font-normal">|</span>
-                <span className="text-amber-400">{language === 'am' ? 'ይፋዊ ድረ-ገጽ' : 'Berberewochu'}</span>
+                <span className="text-neutral-500 font-normal">|</span>
+                <span className="text-[#f5c542]">{language === 'am' ? 'ይፋዊ ድረ-ገጽ' : 'Berberewochu'}</span>
               </span>
             </div>
           </a>
@@ -227,24 +227,48 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenInstallModal, isInstalled 
             </a>
           </div>
 
-          {/* Mobile Menu Button */}
+          {/* Mobile / Tablet Right Controls */}
           <div className="flex items-center gap-2 xl:hidden shrink-0">
-            {/* Quick Language Toggle on Mobile (<sm) */}
-            <button
-              onClick={() => {
-                const nextLang: Record<Language, Language> = { en: 'am', am: 'om', om: 'en' };
-                setLanguage(nextLang[language]);
-              }}
-              className="sm:hidden px-2.5 py-1.5 rounded bg-neutral-900 border border-neutral-700 text-xs font-bold text-emerald-400 uppercase flex items-center gap-1 shrink-0"
-              title="Switch language"
-            >
-              <Globe className="w-3.5 h-3.5" />
-              <span>{language.toUpperCase()}</span>
-            </button>
+            {/* Compact Language Selector on Mobile (<sm) */}
+            <div className="relative sm:hidden shrink-0">
+              <button
+                type="button"
+                onClick={() => setLangDropdownOpen((prev) => !prev)}
+                className="px-2.5 py-1.5 rounded-lg bg-neutral-900/90 hover:bg-neutral-800 border border-neutral-700/80 text-xs font-bold text-white uppercase flex items-center gap-1.5 shrink-0"
+                aria-label="Select language"
+              >
+                <Globe className="w-3.5 h-3.5 text-emerald-400" />
+                <span>{language.toUpperCase()}</span>
+                <ChevronDown className="w-3 h-3 text-neutral-400" />
+              </button>
+
+              {langDropdownOpen && (
+                <div className="absolute right-0 mt-2 w-44 bg-neutral-900 rounded-lg shadow-2xl border border-neutral-700 py-1 z-50">
+                  {(['en', 'am', 'om'] as Language[]).map((lng) => (
+                    <button
+                      key={lng}
+                      type="button"
+                      onClick={() => handleLangChange(lng)}
+                      className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between transition-colors ${
+                        language === lng
+                          ? 'bg-red-600/20 text-red-400 font-bold border-l-4 border-red-500'
+                          : 'text-neutral-200 hover:bg-neutral-800'
+                      }`}
+                    >
+                      <span>{languageLabels[lng].label}</span>
+                      <span className="uppercase text-neutral-400 font-mono">
+                        {languageLabels[lng].sub}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
 
             <button
+              type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 rounded-md text-neutral-300 hover:text-white hover:bg-neutral-800 focus:outline-none shrink-0"
+              className="p-2 rounded-lg text-white hover:bg-neutral-800 focus:outline-none shrink-0"
               aria-label="Toggle Navigation Menu"
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}

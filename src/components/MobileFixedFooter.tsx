@@ -1,82 +1,136 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useClub, PageRoute } from '../context/ClubContext';
-import { Shield, Heart, UserPlus, Info, Phone } from 'lucide-react';
+import { Home, Trophy, Users, Info, Phone } from 'lucide-react';
+import { getPageHref } from '../utils/seo';
 
 export const MobileFixedFooter: React.FC = () => {
-  const { t, currentPage, setCurrentPage, openDonationModal } = useClub();
+  const { t, currentPage, setCurrentPage } = useClub();
+  const [teamSectionFocused, setTeamSectionFocused] = useState(false);
+
+  useEffect(() => {
+    if (currentPage !== 'about') {
+      setTeamSectionFocused(false);
+    }
+  }, [currentPage]);
+
+  const scrollToSquadRoster = () => {
+    setTeamSectionFocused(true);
+    setCurrentPage('about');
+    window.setTimeout(() => {
+      const el = document.getElementById('squad-roster');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 120);
+  };
+
+  const goToPage = (page: PageRoute) => {
+    setTeamSectionFocused(false);
+    setCurrentPage(page);
+    if (page === 'about') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  if (currentPage === 'admin' || currentPage === 'sales') return null;
 
   const navButtons = [
     {
-      id: 'home' as PageRoute,
+      id: 'home',
       label: t.navHome || 'Home',
-      icon: <Shield className="w-5 h-5" />,
-      onClick: () => setCurrentPage('home'),
+      href: getPageHref('home'),
+      icon: (active: boolean) => (
+        <Home
+          className="w-5 h-5"
+          fill={active ? 'currentColor' : 'none'}
+          strokeWidth={active ? 2.2 : 1.9}
+        />
+      ),
+      onClick: () => goToPage('home'),
       isActive: currentPage === 'home',
     },
     {
-      id: 'donate',
-      label: t.navDonate || 'Donate',
-      icon: <Heart className="w-5 h-5 text-emerald-400 fill-emerald-400/30" />,
-      onClick: openDonationModal,
-      isActive: false,
+      id: 'fixtures',
+      label: t.navFixturesShort || 'Fixtures',
+      href: getPageHref('fixtures'),
+      icon: (active: boolean) => (
+        <Trophy className="w-5 h-5" strokeWidth={active ? 2.3 : 1.9} />
+      ),
+      onClick: () => goToPage('fixtures'),
+      isActive: currentPage === 'fixtures',
     },
     {
-      id: 'membership' as PageRoute,
-      label: t.navMembership || 'Membership',
-      icon: <UserPlus className="w-5 h-5" />,
-      onClick: () => setCurrentPage('membership'),
-      isActive: currentPage === 'membership',
+      id: 'team',
+      label: t.navTeam || 'Team',
+      href: `${getPageHref('about')}#squad-roster`,
+      icon: (active: boolean) => (
+        <Users className="w-5 h-5" strokeWidth={active ? 2.3 : 1.9} />
+      ),
+      onClick: scrollToSquadRoster,
+      isActive: currentPage === 'about' && teamSectionFocused,
     },
     {
-      id: 'about' as PageRoute,
-      label: t.navAbout || 'About',
-      icon: <Info className="w-5 h-5" />,
-      onClick: () => setCurrentPage('about'),
-      isActive: currentPage === 'about',
+      id: 'about',
+      label: t.navAboutShort || 'About',
+      href: getPageHref('about'),
+      icon: (active: boolean) => (
+        <Info className="w-5 h-5" strokeWidth={active ? 2.3 : 1.9} />
+      ),
+      onClick: () => goToPage('about'),
+      isActive: currentPage === 'about' && !teamSectionFocused,
     },
     {
-      id: 'contact' as PageRoute,
+      id: 'contact',
       label: t.navContact || 'Contact',
-      icon: <Phone className="w-5 h-5" />,
-      onClick: () => setCurrentPage('contact'),
+      href: getPageHref('contact'),
+      icon: (active: boolean) => (
+        <Phone className="w-5 h-5" strokeWidth={active ? 2.3 : 1.9} />
+      ),
+      onClick: () => goToPage('contact'),
       isActive: currentPage === 'contact',
     },
   ];
 
-  if (currentPage === 'admin') return null;
-
   return (
-    <nav 
-      aria-label="Mobile Fixed Navigation" 
-      className="fixed bottom-0 left-0 right-0 z-50 py-2 px-2 flex items-center justify-around sm:hidden shadow-2xl border-t"
+    <nav
+      aria-label="Mobile Fixed Navigation"
+      className="fixed bottom-0 left-0 right-0 z-50 grid grid-cols-5 items-center py-2 px-1 sm:hidden shadow-2xl border-t bg-[#08090b]/95 backdrop-blur-md border-neutral-800/90"
       style={{
-        backgroundColor: '#0a0a0a',
+        backgroundColor: 'rgba(8, 9, 11, 0.96)',
         borderColor: '#262626',
+        paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))',
       }}
     >
       {navButtons.map((btn) => (
-        <button
+        <a
           key={btn.id}
-          onClick={btn.onClick}
-          className={`flex flex-col items-center justify-center py-1 px-2 rounded-xl transition-all ${
-            btn.isActive
-              ? 'scale-105 font-bold'
-              : 'hover:text-white'
+          href={btn.href}
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+            e.preventDefault();
+            btn.onClick();
+          }}
+          aria-current={btn.isActive ? 'page' : undefined}
+          className={`flex flex-col items-center justify-center min-h-[44px] py-1 px-1 rounded-xl transition-colors ${
+            btn.isActive ? 'font-bold' : 'font-medium hover:text-white'
           }`}
           style={{
-            color: btn.isActive ? '#ef4444' : '#a3a3a3',
+            color: btn.isActive ? '#ef4444' : '#f5f5f5',
           }}
         >
-          <span style={{ color: btn.isActive ? '#ef4444' : btn.id === 'donate' ? '#10b981' : '#d4d4d4' }}>
-            {btn.icon}
+          <span
+            className="flex items-center justify-center"
+            style={{ color: btn.isActive ? '#ef4444' : '#ffffff' }}
+          >
+            {btn.icon(btn.isActive)}
           </span>
-          <span 
-            className="text-xxs uppercase font-sports tracking-wider mt-1 truncate max-w-[64px]"
-            style={{ color: btn.isActive ? '#ef4444' : '#d4d4d4' }}
+          <span
+            className="text-[11px] leading-tight tracking-tight mt-1 truncate max-w-[68px]"
+            style={{ color: btn.isActive ? '#ef4444' : '#e5e5e5' }}
           >
             {btn.label}
           </span>
-        </button>
+        </a>
       ))}
     </nav>
   );

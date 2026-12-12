@@ -19,11 +19,12 @@ export const HalabaCrest: React.FC<HalabaCrestProps> = ({
   priority = false,
 }) => {
   const [hasError, setHasError] = useState(false);
+  const intrinsicSize = size > 0 ? size : 138;
 
   return (
     <div 
       className={`relative inline-flex items-center justify-center select-none shrink-0 ${className}`}
-      style={{ width: size, height: size }}
+      style={size > 0 ? { width: size, height: size } : undefined}
       title="HALABA City FC (በርበሬዎቹ) - Official Club Crest"
     >
       {showGlow && (
@@ -40,10 +41,10 @@ export const HalabaCrest: React.FC<HalabaCrestProps> = ({
         <img
           src={HALABA_CREST_URL}
           alt="HALABA City FC (ሀላባ ከተማ እግርኳስ ክለብ) official crest"
-          width={size}
-          height={size}
+          width={intrinsicSize}
+          height={intrinsicSize}
           className="w-full h-full object-contain drop-shadow-md transition-opacity duration-200 relative z-10"
-          loading={priority || size >= 64 ? 'eager' : 'lazy'}
+          loading={priority || intrinsicSize >= 64 ? 'eager' : 'lazy'}
           decoding={priority ? 'sync' : 'async'}
           {...(priority ? ({ fetchpriority: 'high' } as React.ImgHTMLAttributes<HTMLImageElement>) : {})}
           onError={() => setHasError(true)}

@@ -44,7 +44,7 @@ export const Footer: React.FC = () => {
         <div className="w-1/3 bg-amber-500" />
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-24 sm:pb-8">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10 pb-10 border-b border-neutral-800/80">
           {/* Col 1: Club Identity */}
           <div className="space-y-4">

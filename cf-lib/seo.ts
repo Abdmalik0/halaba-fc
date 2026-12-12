@@ -871,23 +871,23 @@ export function buildEdgeSeoOutput(
   ).join(' ');
 
   const prerenderHtml = `
-<div class="min-h-screen bg-neutral-950 text-neutral-100 p-6 max-w-5xl mx-auto space-y-6">
-  <header class="border-b border-neutral-800 pb-4">
-    <p class="text-xs uppercase tracking-widest text-red-400 font-bold">HALABA City FC • ሀላባ ከተማ እግርኳስ ክለብ • በርበሬዎቹ</p>
-    <nav aria-label="Primary Navigation" class="flex flex-wrap gap-4 mt-2 text-sm">${navHtml}</nav>
+<div class="seo-prerender-only sr-only" data-seo-prerender="true">
+  <header>
+    <p>HALABA City FC • ሀላባ ከተማ እግርኳስ ክለብ • በርበሬዎቹ</p>
+    <nav aria-label="Primary Navigation">${navHtml}</nav>
   </header>
-  <main class="space-y-6">
+  <main>
     <section>
-      <h1 class="text-3xl font-black text-white">${escapeHtml(selectedMeta.title)}</h1>
-      <p class="text-neutral-300 mt-2">${escapeHtml(selectedMeta.description)}</p>
+      <h1>${escapeHtml(selectedMeta.title)}</h1>
+      <p>${escapeHtml(selectedMeta.description)}</p>
     </section>
     <section>
-      <h2 class="text-xl font-bold text-white">${featuredMatch?.status === 'LIVE' ? 'Live Match' : 'Next Halaba City FC Match'}</h2>
-      <p class="text-neutral-300">${matchHeadline}</p>
-      ${latestScoreline ? `<p class="text-neutral-400 mt-1">Latest Result: ${latestScoreline}</p>` : ''}
+      <h2>${featuredMatch?.status === 'LIVE' ? 'Live Match' : 'Next Halaba City FC Match'}</h2>
+      <p>${matchHeadline}</p>
+      ${latestScoreline ? `<p>Latest Result: ${latestScoreline}</p>` : ''}
     </section>
     <section>
-      <h2 class="text-xl font-bold text-white">Ethiopian Premier League 2026/27 Standings</h2>
+      <h2>Ethiopian Premier League 2026/27 Standings</h2>
       <table>
         <thead><tr><th>Pos</th><th>Club</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GD</th><th>Pts</th></tr></thead>
         <tbody>${topStandingsRows}</tbody>
@@ -895,7 +895,7 @@ export function buildEdgeSeoOutput(
     </section>
     ${newsHtml ? `<section><h2>Latest Club News &amp; Updates</h2><ul>${newsHtml}</ul></section>` : ''}
     ${productsHtml}
-    <footer class="border-t border-neutral-800 pt-4 text-xs text-neutral-400">
+    <footer>
       <p>${escapeHtml(snapshot.clubName)} — ${escapeHtml(snapshot.stadiumName)}, ${escapeHtml(snapshot.city)}, Ethiopia • ${escapeHtml(snapshot.phone)} • ${escapeHtml(snapshot.email)} • <a href="https://www.facebook.com/halabasportt/" rel="me noopener noreferrer">Official Facebook</a></p>
     </footer>
   </main>
