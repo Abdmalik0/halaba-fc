@@ -101,7 +101,7 @@ async function produceLiveStandingsResponse(
     }
 
     const liveHalaba = result.standings.find((t) => t.isHalaba || t.teamId === 'halaba');
-    const liveRound = `Round ${liveHalaba?.played || 6} Completed`;
+    const liveRound = `Round ${liveHalaba?.played || 9} Completed`;
 
     return new Response(
       JSON.stringify({
@@ -114,7 +114,13 @@ async function produceLiveStandingsResponse(
         count: result.standings.length,
         standings: result.standings,
       }),
-      { status: 200, headers: jsonHeaders }
+      {
+        status: 200,
+        headers: {
+          ...jsonHeaders,
+          'Cache-Control': result.liveFetched ? LIVE_STANDINGS_CACHE_CONTROL : 'no-store',
+        },
+      }
     );
   } catch (err: any) {
     console.warn('[Notice fetching live standings]:', err?.message || err);

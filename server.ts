@@ -2332,6 +2332,9 @@ async function startServer() {
       }
 
       const liveHalaba = result.standings.find((t) => t.isHalaba || t.teamId === 'halaba');
+      if (!result.liveFetched) {
+        res.setHeader('Cache-Control', 'no-store');
+      }
 
       return res.json({
         success: true,
@@ -2339,7 +2342,7 @@ async function startServer() {
         source: result.source,
         league: 'Ethiopian Premier League',
         season,
-        round: `Round ${liveHalaba?.played || 7} Completed`,
+        round: `Round ${liveHalaba?.played || 9} Completed`,
         count: result.standings.length,
         standings: result.standings,
       });

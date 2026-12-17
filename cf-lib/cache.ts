@@ -133,7 +133,10 @@ export async function withPublicEdgeCache(
   }
 
   const originResponse = await producer();
-  if (originResponse.status !== 200) {
+  const originCacheControl = originResponse.headers.get('Cache-Control') || '';
+  const isOriginNoStore = /\bno-store\b/i.test(originCacheControl);
+
+  if (originResponse.status !== 200 || isOriginNoStore) {
     return {
       response: originResponse,
       cacheStatus: 'BYPASS',

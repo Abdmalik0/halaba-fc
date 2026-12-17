@@ -103,7 +103,14 @@ function playNewOrderChime(): void {
 }
 
 export const SalesPage: React.FC = () => {
-  const { language, setCurrentPage } = useClub();
+  const {
+    language,
+    setCurrentPage,
+    shopItems,
+    addShopItem,
+    updateShopItem,
+    deleteShopItem,
+  } = useClub();
 
   // Strictly in-memory session state
   const [salesAccount, setSalesAccount] = useState<SalesSessionAccount | null>(null);
@@ -160,6 +167,8 @@ export const SalesPage: React.FC = () => {
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
   const [togglingStockId, setTogglingStockId] = useState<string | null>(null);
   const [deletingProductId, setDeletingProductId] = useState<string | null>(null);
+  const [confirmDeleteProductId, setConfirmDeleteProductId] = useState<string | null>(null);
+  const [productsUsingFirestoreFallback, setProductsUsingFirestoreFallback] = useState<boolean>(false);
 
   // Product modal
   const [isProductModalOpen, setIsProductModalOpen] = useState<boolean>(false);
@@ -318,8 +327,15 @@ export const SalesPage: React.FC = () => {
         setOrders(ordersRes.data.orders);
       }
 
-      if (productsRes.ok && productsRes.data?.success && Array.isArray(productsRes.data.products)) {
-        setProducts(productsRes.data.products);
+      if (productsRes.ok && productsRes.data?.success) {
+        const resAny = productsRes.data as { configured?: boolean; products?: ShopItem[] };
+        if (resAny.configured === false) {
+          setProductsUsingFirestoreFallback(true);
+          setProducts(shopItems);
+        } else if (Array.isArray(resAny.products)) {
+          setProductsUsingFirestoreFallback(false);
+          setProducts(resAny.products);
+        }
       }
 
       setLastSyncedAt(new Date().toISOString());
@@ -343,6 +359,12 @@ export const SalesPage: React.FC = () => {
       window.clearInterval(intervalId);
     };
   }, [salesAccount, fetchSalesWorkspaceData]);
+
+  useEffect(() => {
+    if (productsUsingFirestoreFallback) {
+      setProducts(shopItems);
+    }
+  }, [productsUsingFirestoreFallback, shopItems]);
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -596,34 +618,53 @@ export const SalesPage: React.FC = () => {
     };
 
     setIsSavingProduct(true);
-    const res = editingProductId
-      ? await salesApiFetchJson<{ success: boolean; product?: ShopItem }>(
-          `/api/products/${encodeURIComponent(editingProductId)}`,
-          {
-            method: 'PUT',
-            body: JSON.stringify(payload),
-          }
-        )
-      : await salesApiFetchJson<{ success: boolean; product?: ShopItem }>('/api/products', {
-          method: 'POST',
-          body: JSON.stringify(payload),
-        });
-    setIsSavingProduct(false);
-
-    if (!res.ok || !res.data?.success) {
-      setModalError(res.error || 'Failed to save product.');
-      return;
-    }
-
-    if (res.data.product) {
-      const saved = res.data.product;
-      setProducts((prev) =>
-        editingProductId
-          ? prev.map((p) => (p.id === saved.id ? saved : p))
-          : [saved, ...prev]
-      );
+    if (productsUsingFirestoreFallback) {
+      try {
+        if (editingProductId) {
+          const existingItem = products.find((p) => p.id === editingProductId);
+          await updateShopItem(editingProductId, {
+            ...(existingItem || {}),
+            ...payload,
+          });
+        } else {
+          await addShopItem(payload);
+        }
+        setIsSavingProduct(false);
+      } catch (err: any) {
+        setIsSavingProduct(false);
+        setModalError(err?.message || 'Failed to save product.');
+        return;
+      }
     } else {
-      void fetchSalesWorkspaceData({ background: true });
+      const res = editingProductId
+        ? await salesApiFetchJson<{ success: boolean; product?: ShopItem; configured?: boolean }>(
+            `/api/products/${encodeURIComponent(editingProductId)}`,
+            {
+              method: 'PUT',
+              body: JSON.stringify(payload),
+            }
+          )
+        : await salesApiFetchJson<{ success: boolean; product?: ShopItem; configured?: boolean }>('/api/products', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+          });
+      setIsSavingProduct(false);
+
+      if (!res.ok || !res.data?.success) {
+        setModalError(res.error || 'Failed to save product.');
+        return;
+      }
+
+      if (res.data.product) {
+        const saved = res.data.product;
+        setProducts((prev) =>
+          editingProductId
+            ? prev.map((p) => (p.id === saved.id ? saved : p))
+            : [saved, ...prev]
+        );
+      } else {
+        void fetchSalesWorkspaceData({ background: true });
+      }
     }
 
     setIsProductModalOpen(false);
@@ -639,18 +680,30 @@ export const SalesPage: React.FC = () => {
     if (togglingStockId) return;
     const nextInStock = item.inStock === false;
     setTogglingStockId(item.id);
-    const res = await salesApiFetchJson<{ success: boolean; product?: ShopItem }>(
-      `/api/products/${encodeURIComponent(item.id)}`,
-      {
-        method: 'PATCH',
-        body: JSON.stringify({ inStock: nextInStock }),
-      }
-    );
-    setTogglingStockId(null);
 
-    if (!res.ok || !res.data?.success) {
-      showNotice(res.error || 'Could not update stock status.', 'error');
-      return;
+    if (productsUsingFirestoreFallback) {
+      try {
+        await updateShopItem(item.id, { inStock: nextInStock });
+      } catch (err: any) {
+        setTogglingStockId(null);
+        showNotice(err?.message || 'Could not update stock status.', 'error');
+        return;
+      }
+      setTogglingStockId(null);
+    } else {
+      const res = await salesApiFetchJson<{ success: boolean; product?: ShopItem }>(
+        `/api/products/${encodeURIComponent(item.id)}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ inStock: nextInStock }),
+        }
+      );
+      setTogglingStockId(null);
+
+      if (!res.ok || !res.data?.success) {
+        showNotice(res.error || 'Could not update stock status.', 'error');
+        return;
+      }
     }
 
     setProducts((prev) =>
@@ -662,20 +715,31 @@ export const SalesPage: React.FC = () => {
 
   const handleDeleteProduct = async (item: ShopItem) => {
     const itemName = getLocalizedString(item.name, 'en');
-    if (!window.confirm(`Delete "${itemName}" from the club shop catalog?`)) {
-      return;
-    }
+    setConfirmDeleteProductId(null);
     setDeletingProductId(item.id);
-    const res = await salesApiFetchJson<{ success: boolean }>(
-      `/api/products/${encodeURIComponent(item.id)}`,
-      { method: 'DELETE' }
-    );
-    setDeletingProductId(null);
 
-    if (!res.ok || !res.data?.success) {
-      showNotice(res.error || 'Could not delete product.', 'error');
-      return;
+    if (productsUsingFirestoreFallback) {
+      try {
+        await deleteShopItem(item.id);
+      } catch (err: any) {
+        setDeletingProductId(null);
+        showNotice(err?.message || 'Could not delete product.', 'error');
+        return;
+      }
+      setDeletingProductId(null);
+    } else {
+      const res = await salesApiFetchJson<{ success: boolean; configured?: boolean }>(
+        `/api/products/${encodeURIComponent(item.id)}`,
+        { method: 'DELETE' }
+      );
+      setDeletingProductId(null);
+
+      if (!res.ok || !res.data?.success) {
+        showNotice(res.error || 'Could not delete product.', 'error');
+        return;
+      }
     }
+
     setProducts((prev) => prev.filter((p) => p.id !== item.id));
     showNotice(`Deleted "${itemName}" from shop catalog.`);
   };
@@ -1534,19 +1598,44 @@ export const SalesPage: React.FC = () => {
                               >
                                 <Edit className="w-3.5 h-3.5" />
                               </button>
-                              <button
-                                type="button"
-                                disabled={deletingProductId === item.id}
-                                onClick={() => void handleDeleteProduct(item)}
-                                className="p-1.5 rounded-lg bg-red-950/60 hover:bg-red-900/80 text-red-400 border border-red-800/60 transition-colors cursor-pointer disabled:opacity-50"
-                                title="Delete Product"
-                              >
-                                {deletingProductId === item.id ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                ) : (
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                )}
-                              </button>
+                              {confirmDeleteProductId === item.id ? (
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    disabled={deletingProductId === item.id}
+                                    onClick={() => void handleDeleteProduct(item)}
+                                    className="px-2 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                                  >
+                                    {deletingProductId === item.id ? (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    ) : (
+                                      'Confirm'
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={deletingProductId === item.id}
+                                    onClick={() => setConfirmDeleteProductId(null)}
+                                    className="px-2 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-[11px] font-semibold transition-colors cursor-pointer"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={deletingProductId === item.id}
+                                  onClick={() => setConfirmDeleteProductId(item.id)}
+                                  className="p-1.5 rounded-lg bg-red-950/60 hover:bg-red-900/80 text-red-400 border border-red-800/60 transition-colors cursor-pointer disabled:opacity-50"
+                                  title="Delete Product"
+                                >
+                                  {deletingProductId === item.id ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  ) : (
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  )}
+                                </button>
+                              )}
                             </div>
                           </div>
                         </div>

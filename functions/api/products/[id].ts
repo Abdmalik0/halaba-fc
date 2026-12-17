@@ -55,7 +55,12 @@ export async function onRequestGet(context: PagesContext<{ id: string }>) {
 
 async function handleUpdate(context: PagesContext<{ id: string }>) {
   const headers = getAuthenticatedCorsHeaders(context.request, context.env);
-  const authResult = await requireShopManagerAuth(context.request, context.env);
+  const db = ensureDb(context.env);
+  if (!db) {
+    return errorResponse('D1 database binding is unavailable.', 503, headers);
+  }
+
+  const authResult = await requireShopManagerAuth(context.request, context.env, db);
   if (!authResult.ok) return authResult.response!;
 
   const rateLimited = enforceApiRateLimit(context.request, 'products-write', 60, 60_000, headers);
@@ -64,11 +69,6 @@ async function handleUpdate(context: PagesContext<{ id: string }>) {
   const id = context.params?.id;
   if (!isValidId(id)) {
     return errorResponse('Invalid product ID.', 400, headers);
-  }
-
-  const db = ensureDb(context.env);
-  if (!db) {
-    return errorResponse('D1 database binding is unavailable.', 503, headers);
   }
 
   const parsed = await parseRequestJson<Record<string, unknown>>(context.request);
@@ -130,7 +130,12 @@ export async function onRequestPatch(context: PagesContext<{ id: string }>) {
 
 export async function onRequestDelete(context: PagesContext<{ id: string }>) {
   const headers = getAuthenticatedCorsHeaders(context.request, context.env);
-  const authResult = await requireShopManagerAuth(context.request, context.env);
+  const db = ensureDb(context.env);
+  if (!db) {
+    return errorResponse('D1 database binding is unavailable.', 503, headers);
+  }
+
+  const authResult = await requireShopManagerAuth(context.request, context.env, db);
   if (!authResult.ok) return authResult.response!;
 
   const rateLimited = enforceApiRateLimit(context.request, 'products-write', 60, 60_000, headers);
@@ -139,11 +144,6 @@ export async function onRequestDelete(context: PagesContext<{ id: string }>) {
   const id = context.params?.id;
   if (!isValidId(id)) {
     return errorResponse('Invalid product ID.', 400, headers);
-  }
-
-  const db = ensureDb(context.env);
-  if (!db) {
-    return errorResponse('D1 database binding is unavailable.', 503, headers);
   }
 
   try {

@@ -262,6 +262,7 @@ export const VALID_EPL_18_TEAM_IDS = new Set<string>([
 
 try {
   if (typeof window !== 'undefined') {
+    localStorage.removeItem('halaba_official_epl_standings_v28_all18_rd7');
     localStorage.removeItem('halaba_official_epl_standings_v27_all18_rd7');
     localStorage.removeItem('halaba_official_epl_standings_v26_all18_rd6');
     localStorage.removeItem('halaba_official_epl_standings_v25_all18_verified');
@@ -526,7 +527,7 @@ const STORAGE_KEYS = {
   LANG: 'halaba_lang',
   CLUB: 'halaba_club_info_epl_26_27_v2',
   MATCHES: 'halaba_matches_epl_2026_27_v21',
-  STANDINGS: 'halaba_official_epl_standings_v28_all18_rd7',
+  STANDINGS: 'halaba_official_epl_standings_v29_all18_rd9',
   NEWS: 'halaba_news_epl_2026_27',
   PLAYERS: 'halaba_players',
   STAFF: 'halaba_staff',
@@ -1180,6 +1181,9 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     return initialStandings;
   });
+
+  const standingsRef = useRef<StandingTeam[]>(standings);
+  standingsRef.current = standings;
 
   const persistStandingsCache = useCallback((competition: string, season: string, rows: StandingTeam[]) => {
     try {
@@ -2363,14 +2367,19 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const saved = localStorage.getItem(STORAGE_KEYS.SHOP_ITEMS);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed.map((item) => {
-            const initialMatch = initialShopItems.find((i) => i.id === item.id);
-            return {
-              ...item,
-              imageUrl: item.imageUrl || initialMatch?.imageUrl || ClubImages.jerseyHomeReal,
-            };
-          });
+        if (Array.isArray(parsed)) {
+          if (parsed.length === 0 && localStorage.getItem('hcfc_firestore_products_seeded') === 'true') {
+            return [];
+          }
+          if (parsed.length > 0) {
+            return parsed.map((item) => {
+              const initialMatch = initialShopItems.find((i) => i.id === item.id);
+              return {
+                ...item,
+                imageUrl: item.imageUrl || initialMatch?.imageUrl || ClubImages.jerseyHomeReal,
+              };
+            });
+          }
         }
       }
     } catch (e) {
@@ -2435,8 +2444,10 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const rawProducts = Array.isArray(res.data.products) ? res.data.products : [];
       if (rawProducts.length === 0) {
-        setShopItems(initialShopItems);
-        localStorage.setItem(STORAGE_KEYS.SHOP_ITEMS, JSON.stringify(initialShopItems));
+        const alreadyInitialized = localStorage.getItem('hcfc_firestore_products_seeded') === 'true';
+        const nextList = alreadyInitialized ? [] : initialShopItems;
+        setShopItems(nextList);
+        localStorage.setItem(STORAGE_KEYS.SHOP_ITEMS, JSON.stringify(nextList));
         return;
       }
 
@@ -2468,14 +2479,9 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
       });
 
-      initialShopItems.forEach((initItem) => {
-        if (!liveProducts.some((p) => p.id === initItem.id)) {
-          liveProducts.push({ ...initItem });
-        }
-      });
-
       liveProducts.sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
       setShopItems(liveProducts);
+      safeWriteStorage('hcfc_firestore_products_seeded', 'true');
       try {
         const cacheSafeProds = liveProducts.map((p) => ({
           ...p,
@@ -2520,7 +2526,7 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         const [
           { db, handleFirestoreError, OperationType },
-          { collection, onSnapshot, setDoc, doc },
+          { collection, onSnapshot, setDoc, getDoc, doc },
         ] = await Promise.all([loadFirebaseModule(), loadFirestoreModule()]);
         if (!isActive) return;
 
@@ -2532,31 +2538,49 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setProductsSyncError(null);
 
           if (snapshot.empty) {
-            if (isAdminLoggedIn) {
-              const hasSeeded = localStorage.getItem('hcfc_firestore_products_seeded');
-              if (!hasSeeded) {
-                try {
-                  for (const item of initialShopItems) {
-                    await setDoc(doc(db, 'products', item.id), {
-                      name: item.name,
-                      description: item.description,
-                      price: item.price,
-                      imageUrl: item.imageUrl,
-                      availableSizes: item.availableSizes,
-                      category: item.category || 'JERSEY',
-                      inStock: item.inStock !== undefined ? item.inStock : true,
-                      featured: item.featured !== undefined ? item.featured : false,
-                      createdAt: new Date().toISOString(),
-                      updatedAt: new Date().toISOString(),
-                    });
-                  }
+            let alreadyInitialized = localStorage.getItem('hcfc_firestore_products_seeded') === 'true';
+            if (!alreadyInitialized) {
+              try {
+                const metaSnap = await getDoc(doc(db, 'clubInfo', 'shopCatalogMeta'));
+                if (metaSnap.exists() && metaSnap.data()?.catalogInitialized === true) {
+                  alreadyInitialized = true;
                   safeWriteStorage('hcfc_firestore_products_seeded', 'true');
-                } catch (seedErr) {
-                  console.warn('Could not auto-seed default products to Firestore:', seedErr);
                 }
-              } else {
-                setShopItems(initialShopItems);
-                safeWriteStorage(STORAGE_KEYS.SHOP_ITEMS, initialShopItems);
+              } catch {
+                // Non-fatal fallback to local marker
+              }
+            }
+
+            if (alreadyInitialized) {
+              setShopItems([]);
+              safeWriteStorage(STORAGE_KEYS.SHOP_ITEMS, []);
+              return;
+            }
+
+            if (isAdminLoggedIn) {
+              try {
+                for (const item of initialShopItems) {
+                  await setDoc(doc(db, 'products', item.id), {
+                    name: item.name,
+                    description: item.description,
+                    price: item.price,
+                    imageUrl: item.imageUrl,
+                    availableSizes: item.availableSizes,
+                    category: item.category || 'JERSEY',
+                    inStock: item.inStock !== undefined ? item.inStock : true,
+                    featured: item.featured !== undefined ? item.featured : false,
+                    createdAt: new Date().toISOString(),
+                    updatedAt: new Date().toISOString(),
+                  });
+                }
+                await setDoc(
+                  doc(db, 'clubInfo', 'shopCatalogMeta'),
+                  { catalogInitialized: true, updatedAt: new Date().toISOString() },
+                  { merge: true }
+                );
+                safeWriteStorage('hcfc_firestore_products_seeded', 'true');
+              } catch (seedErr) {
+                console.warn('Could not auto-seed default products to Firestore:', seedErr);
               }
             } else {
               setShopItems(initialShopItems);
@@ -2568,7 +2592,9 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const liveProducts: ShopItem[] = snapshot.docs.map((docSnap) => {
             const data = docSnap.data();
             const initialMatch = initialShopItems.find((i) => i.id === docSnap.id);
-            const resolvedImage = initialMatch?.imageUrl || data.imageUrl || ClubImages.jerseyHomeReal;
+            const resolvedImage =
+              (typeof data.imageUrl === 'string' && data.imageUrl.trim() ? data.imageUrl : initialMatch?.imageUrl) ||
+              ClubImages.jerseyHomeReal;
 
             return {
               id: docSnap.id,
@@ -2583,14 +2609,8 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
               availableSizes: Array.isArray(data.availableSizes) && data.availableSizes.length > 0 ? data.availableSizes : (initialMatch ? initialMatch.availableSizes : ['S', 'M', 'L', 'XL']),
               category: (data.category as 'JERSEY' | 'KIT' | 'ACCESSORY') || (initialMatch ? initialMatch.category : 'JERSEY'),
               inStock: data.inStock !== undefined ? Boolean(data.inStock) : true,
-              featured: Boolean(data.featured) || (initialMatch ? initialMatch.featured : false),
+              featured: Boolean(data.featured),
             };
-          });
-
-          initialShopItems.forEach((initItem) => {
-            if (!liveProducts.some((p) => p.id === initItem.id)) {
-              liveProducts.push({ ...initItem });
-            }
           });
 
           liveProducts.sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
@@ -2756,6 +2776,8 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw new Error('Unauthorized: Administrator privileges required.');
     }
 
+    safeWriteStorage('hcfc_firestore_products_seeded', 'true');
+
     if (productsBackendRef.current !== 'firestore') {
       const res = await adminApiFetchJson<{ success: boolean; configured?: boolean }>(
         `/api/products/${encodeURIComponent(id)}`,
@@ -2766,34 +2788,47 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (res.ok && res.data?.configured !== false) {
         productsBackendRef.current = 'd1';
-        const updated = shopItems.filter((item) => item.id !== id);
-        setShopItems(updated);
-        localStorage.setItem(STORAGE_KEYS.SHOP_ITEMS, JSON.stringify(updated));
+        setShopItems((prev) => {
+          const updated = prev.filter((item) => item.id !== id);
+          localStorage.setItem(STORAGE_KEYS.SHOP_ITEMS, JSON.stringify(updated));
+          return updated;
+        });
         return;
       }
 
-      if (!res.ok && res.status !== 501 && !res.isHtmlFallback && !res.isOffline) {
+      if (res.status === 501 || res.data?.configured === false || res.isHtmlFallback) {
+        productsBackendRef.current = 'firestore';
+        setUseFirestoreProductsFallback(true);
+      } else if (!res.ok && !res.isOffline) {
         throw new Error(res.error || 'Failed to delete product from D1.');
       }
     }
 
     try {
-      const [{ db }, { deleteDoc, doc }] = await Promise.all([
+      const [{ db }, { deleteDoc, setDoc, doc }] = await Promise.all([
         loadFirebaseModule(),
         loadFirestoreModule(),
       ]);
-      const productRef = doc(db, 'products', id);
-      await deleteDoc(productRef);
+      await deleteDoc(doc(db, 'products', id));
+      try {
+        await setDoc(
+          doc(db, 'clubInfo', 'shopCatalogMeta'),
+          { catalogInitialized: true, updatedAt: new Date().toISOString() },
+          { merge: true }
+        );
+      } catch {
+        // Non-fatal metadata sync
+      }
 
-      const updated = shopItems.filter((item) => item.id !== id);
-      setShopItems(updated);
-      localStorage.setItem(STORAGE_KEYS.SHOP_ITEMS, JSON.stringify(updated));
-    } catch (error) {
-      console.warn('Firestore delete product notice, falling back locally:', error);
+      setShopItems((prev) => {
+        const updated = prev.filter((item) => item.id !== id);
+        localStorage.setItem(STORAGE_KEYS.SHOP_ITEMS, JSON.stringify(updated));
+        return updated;
+      });
+    } catch (error: any) {
+      console.warn('Firestore delete product notice:', error);
       await safeHandleFirestoreError(error, 'delete', `products/${id}`);
-      const updated = shopItems.filter((item) => item.id !== id);
-      setShopItems(updated);
-      localStorage.setItem(STORAGE_KEYS.SHOP_ITEMS, JSON.stringify(updated));
+      throw new Error(error?.message || 'Could not delete product from Firestore.');
     }
   };
 
@@ -3311,17 +3346,21 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }>(`/api/standings/live?season=${encodeURIComponent(season)}${isManual ? '&strict=1' : ''}`);
             if (
               devLiveRes.ok &&
-              devLiveRes.data?.liveFetched !== false &&
+              devLiveRes.data?.liveFetched === true &&
               Array.isArray(devLiveRes.data?.standings) &&
-              devLiveRes.data.standings.length > 0
+              devLiveRes.data.standings.length >= 18
             ) {
               const normalized = normalizeStandingsScopeRows(
                 devLiveRes.data.standings,
                 competition,
                 season
               );
-              setStandings(normalized);
-              persistStandingsCache(competition, season, normalized);
+              const existingTotalPlayed = standingsRef.current.reduce((sum, t) => sum + (Number(t.played) || 0), 0);
+              const liveTotalPlayed = normalized.reduce((sum, t) => sum + (Number(t.played) || 0), 0);
+              if (standingsRef.current.length < 18 || liveTotalPlayed >= existingTotalPlayed) {
+                setStandings(normalized);
+                persistStandingsCache(competition, season, normalized);
+              }
             }
           }
         }
@@ -3343,6 +3382,12 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
           recentScopeFetch !== null &&
           recentScopeFetch.key === scopeKey &&
           Date.now() - recentScopeFetch.at < 10000;
+
+        let d1TotalPlayed =
+          standingsRef.current.length >= 18
+            ? standingsRef.current.reduce((sum, t) => sum + (Number(t.played) || 0), 0)
+            : 0;
+        let d1TeamCount = standingsRef.current.length;
 
         if (!alreadyFetchedRecently) {
           const d1Res = await apiFetchJson<{
@@ -3375,6 +3420,8 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
                   competition,
                   season
                 );
+                d1TeamCount = normalizedD1.length;
+                d1TotalPlayed = normalizedD1.reduce((sum, t) => sum + (Number(t.played) || 0), 0);
                 setStandings(normalizedD1);
                 persistStandingsCache(competition, season, normalizedD1);
               }
@@ -3400,18 +3447,21 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
             if (
               liveRes.ok &&
-              liveRes.data?.liveFetched !== false &&
+              liveRes.data?.liveFetched === true &&
               Array.isArray(liveRes.data?.standings) &&
-              liveRes.data.standings.length > 0
+              liveRes.data.standings.length >= 18
             ) {
               const normalized = normalizeStandingsScopeRows(
                 liveRes.data.standings,
                 competition,
                 season
               );
-              setStandings(normalized);
-              persistStandingsCache(competition, season, normalized);
-              setStandingsError(null);
+              const liveTotalPlayed = normalized.reduce((sum, t) => sum + (Number(t.played) || 0), 0);
+              if (d1TeamCount < 18 || liveTotalPlayed >= d1TotalPlayed) {
+                setStandings(normalized);
+                persistStandingsCache(competition, season, normalized);
+                setStandingsError(null);
+              }
             }
           }
         }

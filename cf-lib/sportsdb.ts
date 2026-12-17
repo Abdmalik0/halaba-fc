@@ -28,7 +28,7 @@ export interface FetchSportsDbStandingsResult {
   error?: string;
 }
 
-export const BASE_EPL_CUTOFF_DATE = '2026-11-30';
+export const BASE_EPL_CUTOFF_DATE = '2026-12-16';
 
 const BADGE_FILE_REGEX = /^[A-Za-z0-9_-]{1,120}\.(?:png|jpe?g|webp)$/i;
 
@@ -62,31 +62,31 @@ export function toProxiedBadgeUrl(rawUrl?: string | null): string | undefined {
 }
 
 export const BASE_EPL_STANDINGS: Omit<StandingTeamRecord, 'position'>[] = [
-  { teamId: 'negelle', teamName: 'Negelle Arsi', played: 7, won: 4, drawn: 2, lost: 1, goalsFor: 8, goalsAgainst: 4, goalDifference: 4, points: 14, form: ['L', 'W', 'W', 'W', 'W'], isHalaba: false, badgeUrl: '/api/club-badge?b=3vj7z31760913824.png' },
-  { teamId: 'bahirdar', teamName: 'Bahir Dar Kenema', played: 7, won: 3, drawn: 3, lost: 1, goalsFor: 10, goalsAgainst: 6, goalDifference: 4, points: 12, form: ['D', 'D', 'W', 'D', 'W'], isHalaba: false, badgeUrl: '/api/club-badge?b=o25wvi1790265058.png' },
-  { teamId: 'defence', teamName: 'Mechal', played: 7, won: 3, drawn: 3, lost: 1, goalsFor: 5, goalsAgainst: 2, goalDifference: 3, points: 12, form: ['D', 'D', 'D', 'W', 'W'], isHalaba: false, badgeUrl: '/api/club-badge?b=o1ig4m1760893133.png' },
-  { teamId: 'shaggar', teamName: 'Shaggar City FC (Sheger Ketema)', played: 7, won: 3, drawn: 2, lost: 2, goalsFor: 7, goalsAgainst: 6, goalDifference: 1, points: 11, form: ['L', 'D', 'L', 'W', 'W'], isHalaba: false, badgeUrl: '/api/club-badge?b=shaggar_city_epl.png' },
-  { teamId: 'cbe_sa', teamName: 'Ethiopia Nigd Bank (CBE SA)', played: 6, won: 3, drawn: 2, lost: 1, goalsFor: 5, goalsAgainst: 4, goalDifference: 1, points: 11, form: ['W', 'L', 'D', 'D', 'W'], isHalaba: false, badgeUrl: '/api/club-badge?b=fn7am21727368578.png' },
-  { teamId: 'electric', teamName: 'Ethio Electric', played: 7, won: 3, drawn: 2, lost: 2, goalsFor: 4, goalsAgainst: 3, goalDifference: 1, points: 11, form: ['D', 'W', 'L', 'W', 'W'], isHalaba: false, badgeUrl: '/api/club-badge?b=nywmq91790265280.png' },
-  { teamId: 'saintgeorge', teamName: 'Saint George SC (Kidus Giorgis)', played: 7, won: 2, drawn: 4, lost: 1, goalsFor: 8, goalsAgainst: 6, goalDifference: 2, points: 10, form: ['D', 'D', 'W', 'W', 'D'], isHalaba: false, badgeUrl: '/api/club-badge?b=r5orqa1615830067.png' },
-  { teamId: 'wolaitta', teamName: 'Wolaitta Dicha (Welayta Dicha)', played: 7, won: 2, drawn: 3, lost: 2, goalsFor: 11, goalsAgainst: 6, goalDifference: 5, points: 9, form: ['L', 'W', 'W', 'L', 'D'], isHalaba: false, badgeUrl: '/api/club-badge?b=zveh4e1615830076.png' },
-  { teamId: 'adama', teamName: 'Adama Kenema SC', played: 7, won: 2, drawn: 3, lost: 2, goalsFor: 5, goalsAgainst: 4, goalDifference: 1, points: 9, form: ['D', 'L', 'D', 'L', 'W'], isHalaba: false, badgeUrl: '/api/club-badge?b=4yijrk1615830040.png' },
-  { teamId: 'halaba', teamName: 'Halaba Ketema (በርበሬዎቹ)', played: 7, won: 2, drawn: 3, lost: 2, goalsFor: 6, goalsAgainst: 11, goalDifference: -5, points: 9, form: ['D', 'L', 'W', 'L', 'D'], isHalaba: true, badgeUrl: '/images/halaba-city-fc-logo.png' },
-  { teamId: 'bunna', teamName: 'Ethiopian Coffee SC (Bunna)', played: 7, won: 2, drawn: 2, lost: 3, goalsFor: 5, goalsAgainst: 8, goalDifference: -3, points: 8, form: ['L', 'L', 'D', 'W', 'D'], isHalaba: false, badgeUrl: '/api/club-badge?b=welkj51790265316.png' },
-  { teamId: 'sidama', teamName: 'Sidama Coffee SC (Sidama Bunna)', played: 4, won: 2, drawn: 1, lost: 1, goalsFor: 4, goalsAgainst: 2, goalDifference: 2, points: 7, form: ['L', 'D', 'W', 'W'], isHalaba: false, badgeUrl: '/api/club-badge?b=45f96b1790265577.png' },
-  { teamId: 'insurance', teamName: 'Ethiopian Medhin (Insurance)', played: 5, won: 2, drawn: 1, lost: 2, goalsFor: 8, goalsAgainst: 8, goalDifference: 0, points: 7, form: ['W', 'D', 'L', 'W', 'L'], isHalaba: false, badgeUrl: '/api/club-badge?b=oboroa1776295149.png' },
-  { teamId: 'hawassa', teamName: 'Hawassa Kenema SC', played: 6, won: 1, drawn: 2, lost: 3, goalsFor: 5, goalsAgainst: 8, goalDifference: -3, points: 5, form: ['D', 'D', 'W', 'L', 'L'], isHalaba: false, badgeUrl: '/api/club-badge?b=hawassa_city_sc.png' },
-  { teamId: 'hosaena', teamName: 'Hadiya Hossana', played: 6, won: 1, drawn: 2, lost: 3, goalsFor: 4, goalsAgainst: 7, goalDifference: -3, points: 5, form: ['D', 'W', 'L', 'L', 'D'], isHalaba: false, badgeUrl: '/api/club-badge?b=9f0ozj1790265391.png' },
-  { teamId: 'fasil', teamName: 'Fasil Kenema', played: 5, won: 0, drawn: 3, lost: 2, goalsFor: 3, goalsAgainst: 5, goalDifference: -2, points: 3, form: ['D', 'D', 'L', 'D', 'L'], isHalaba: false, badgeUrl: '/api/club-badge?b=xivgrb1790265423.png' },
-  { teamId: 'welwalo', teamName: 'Welwalo Adigrat Univ.', played: 5, won: 0, drawn: 3, lost: 2, goalsFor: 2, goalsAgainst: 5, goalDifference: -3, points: 3, form: ['D', 'L', 'D', 'D', 'L'], isHalaba: false, badgeUrl: '/api/club-badge?b=x1aihm1727368029.png' },
-  { teamId: 'gamochencha', teamName: 'Gamo Chencha', played: 6, won: 0, drawn: 1, lost: 5, goalsFor: 1, goalsAgainst: 7, goalDifference: -6, points: 1, form: ['L', 'D', 'L', 'L', 'L'], isHalaba: false, badgeUrl: '/api/club-badge?b=o3yz391790265452.png' },
+  { teamId: 'cbe_sa', teamName: 'Ethiopia Nigd Bank (CBE SA)', played: 9, won: 5, drawn: 2, lost: 2, goalsFor: 7, goalsAgainst: 6, goalDifference: 1, points: 17, form: ['L', 'W', 'W', 'L', 'W'], isHalaba: false, badgeUrl: '/api/club-badge?b=fn7am21727368578.png' },
+  { teamId: 'bahirdar', teamName: 'Bahir Dar Kenema', played: 9, won: 4, drawn: 4, lost: 1, goalsFor: 13, goalsAgainst: 7, goalDifference: 6, points: 16, form: ['W', 'D', 'D', 'W', 'D'], isHalaba: false, badgeUrl: '/api/club-badge?b=o25wvi1790265058.png' },
+  { teamId: 'defence', teamName: 'Mechal', played: 9, won: 4, drawn: 4, lost: 1, goalsFor: 9, goalsAgainst: 4, goalDifference: 5, points: 16, form: ['D', 'D', 'D', 'W', 'D'], isHalaba: false, badgeUrl: '/api/club-badge?b=o1ig4m1760893133.png' },
+  { teamId: 'negelle', teamName: 'Negelle Arsi', played: 9, won: 4, drawn: 4, lost: 1, goalsFor: 10, goalsAgainst: 6, goalDifference: 4, points: 16, form: ['W', 'W', 'L', 'D', 'D'], isHalaba: false, badgeUrl: '/api/club-badge?b=3vj7z31760913824.png' },
+  { teamId: 'saintgeorge', teamName: 'Saint George SC (Kidus Giorgis)', played: 9, won: 3, drawn: 5, lost: 1, goalsFor: 10, goalsAgainst: 7, goalDifference: 3, points: 14, form: ['W', 'W', 'D', 'D', 'W'], isHalaba: false, badgeUrl: '/api/club-badge?b=r5orqa1615830067.png' },
+  { teamId: 'electric', teamName: 'Ethio Electric', played: 9, won: 4, drawn: 2, lost: 3, goalsFor: 5, goalsAgainst: 4, goalDifference: 1, points: 14, form: ['L', 'W', 'D', 'L', 'W'], isHalaba: false, badgeUrl: '/api/club-badge?b=nywmq91790265280.png' },
+  { teamId: 'wolaitta', teamName: 'Wolaitta Dicha (Welayta Dicha)', played: 9, won: 3, drawn: 4, lost: 2, goalsFor: 13, goalsAgainst: 7, goalDifference: 6, points: 13, form: ['W', 'L', 'D', 'W', 'D'], isHalaba: false, badgeUrl: '/api/club-badge?b=zveh4e1615830076.png' },
+  { teamId: 'sidama', teamName: 'Sidama Coffee SC (Sidama Bunna)', played: 6, won: 4, drawn: 1, lost: 1, goalsFor: 7, goalsAgainst: 2, goalDifference: 5, points: 13, form: ['D', 'W', 'W', 'W', 'W'], isHalaba: false, badgeUrl: '/api/club-badge?b=45f96b1790265577.png' },
+  { teamId: 'adama', teamName: 'Adama Kenema SC', played: 9, won: 3, drawn: 4, lost: 2, goalsFor: 8, goalsAgainst: 5, goalDifference: 3, points: 13, form: ['D', 'L', 'W', 'W', 'D'], isHalaba: false, badgeUrl: '/api/club-badge?b=4yijrk1615830040.png' },
+  { teamId: 'insurance', teamName: 'Ethiopian Medhin (Insurance)', played: 8, won: 3, drawn: 2, lost: 3, goalsFor: 12, goalsAgainst: 11, goalDifference: 1, points: 11, form: ['W', 'L', 'D', 'L', 'W'], isHalaba: false, badgeUrl: '/api/club-badge?b=oboroa1776295149.png' },
+  { teamId: 'shaggar', teamName: 'Shaggar City FC (Sheger Ketema)', played: 9, won: 3, drawn: 2, lost: 4, goalsFor: 7, goalsAgainst: 9, goalDifference: -2, points: 11, form: ['L', 'W', 'W', 'L', 'L'], isHalaba: false, badgeUrl: '/api/club-badge?b=shaggar_city_epl.png' },
+  { teamId: 'bunna', teamName: 'Ethiopian Coffee SC (Bunna)', played: 9, won: 3, drawn: 2, lost: 4, goalsFor: 6, goalsAgainst: 10, goalDifference: -4, points: 11, form: ['D', 'W', 'D', 'W', 'L'], isHalaba: false, badgeUrl: '/api/club-badge?b=welkj51790265316.png' },
+  { teamId: 'halaba', teamName: 'Halaba Ketema (በርበሬዎቹ)', played: 9, won: 2, drawn: 4, lost: 3, goalsFor: 7, goalsAgainst: 13, goalDifference: -6, points: 10, form: ['W', 'L', 'D', 'D', 'L'], isHalaba: true, badgeUrl: '/images/halaba-city-fc-logo.png' },
+  { teamId: 'welwalo', teamName: 'Welwalo Adigrat Univ.', played: 8, won: 1, drawn: 5, lost: 2, goalsFor: 5, goalsAgainst: 6, goalDifference: -1, points: 8, form: ['D', 'L', 'W', 'D', 'D'], isHalaba: false, badgeUrl: '/api/club-badge?b=x1aihm1727368029.png' },
+  { teamId: 'fasil', teamName: 'Fasil Kenema', played: 9, won: 1, drawn: 5, lost: 3, goalsFor: 7, goalsAgainst: 9, goalDifference: -2, points: 8, form: ['L', 'D', 'L', 'W', 'D'], isHalaba: false, badgeUrl: '/api/club-badge?b=xivgrb1790265423.png' },
+  { teamId: 'hawassa', teamName: 'Hawassa Kenema SC', played: 8, won: 1, drawn: 3, lost: 4, goalsFor: 6, goalsAgainst: 10, goalDifference: -4, points: 6, form: ['W', 'L', 'L', 'D', 'L'], isHalaba: false, badgeUrl: '/api/club-badge?b=hawassa_city_sc.png' },
+  { teamId: 'hosaena', teamName: 'Hadiya Hossana', played: 8, won: 1, drawn: 2, lost: 5, goalsFor: 4, goalsAgainst: 11, goalDifference: -7, points: 5, form: ['L', 'L', 'D', 'L', 'L'], isHalaba: false, badgeUrl: '/api/club-badge?b=9f0ozj1790265391.png' },
+  { teamId: 'gamochencha', teamName: 'Gamo Chencha', played: 8, won: 0, drawn: 1, lost: 7, goalsFor: 1, goalsAgainst: 10, goalDifference: -9, points: 1, form: ['L', 'L', 'L', 'L', 'L'], isHalaba: false, badgeUrl: '/api/club-badge?b=o3yz391790265452.png' },
 ];
 
 export function normalizeEplId(strTeam: string, idTeam?: string): string {
   const s = (strTeam || '').toLowerCase();
   const id = String(idTeam || '');
   if (s.includes('halaba')) return 'halaba';
-  if (s.includes('cbe') || s.includes('nigd')) return 'cbe_sa';
+  if (s.includes('cbe') || s.includes('nigd') || s.includes('commercial bank')) return 'cbe_sa';
   if (s.includes('medhin') || s.includes('insurance')) return 'insurance';
   if (s.includes('adama')) return 'adama';
   if (s.includes('electric')) return 'electric';
@@ -97,8 +97,8 @@ export function normalizeEplId(strTeam: string, idTeam?: string): string {
   if (s.includes('george') || s.includes('giorgis')) return 'saintgeorge';
   if (s.includes('defence') || s.includes('mekelakeya') || s.includes('mechal')) return 'defence';
   if (s.includes('welwalo')) return 'welwalo';
-  if (s.includes('dicha') || s.includes('wolaitta')) return 'wolaitta';
-  if (s.includes('hosaena') || s.includes('hossana') || s.includes('hadiya')) return 'hosaena';
+  if (s.includes('dicha') || s.includes('wolaitta') || s.includes('wolaita') || s.includes('welayta')) return 'wolaitta';
+  if (s.includes('hosaena') || s.includes('hossana') || s.includes('hosana') || s.includes('hadiya')) return 'hosaena';
   if (s.includes('diredawa') || s.includes('dire dawa')) return 'diredawa';
   if (s.includes('chencha') || s.includes('gamo')) return 'gamochencha';
   if (s.includes('sidama')) return 'sidama';
@@ -170,10 +170,13 @@ function canonicalizeTeamName(canonicalId: string, strTeam: string): string {
 interface RoundCacheEntry {
   events: any[];
   hasLive: boolean;
+  allFinished?: boolean;
   fetchedAt: number;
 }
 
 const roundEventsCache = new Map<string, RoundCacheEntry>();
+const seasonEventsCache = new Map<string, { events: any[]; fetchedAt: number }>();
+let pastLeagueEventsCache: { events: any[]; fetchedAt: number } | null = null;
 
 function isRateLimitedText(text: string): boolean {
   const lower = text.toLowerCase();
@@ -191,6 +194,82 @@ async function parseSafeJson(response: Response): Promise<any | null> {
   }
 }
 
+async function fetchJsonWith429Retry(
+  url: string,
+  doFetch: typeof fetch
+): Promise<{ ok: boolean; rateLimited: boolean; data: any | null; status?: number }> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await doFetch(url);
+      const text = await res.text();
+      if (res.status === 429 || isRateLimitedText(text)) {
+        if (attempt === 0) {
+          await sleepMs(600);
+          continue;
+        }
+        return { ok: false, rateLimited: true, data: null, status: res.status };
+      }
+      if (!res.ok || !text || text.trim().startsWith('<')) {
+        return { ok: false, rateLimited: false, data: null, status: res.status };
+      }
+      const parsed = JSON.parse(text);
+      return { ok: true, rateLimited: false, data: parsed, status: res.status };
+    } catch {
+      return { ok: false, rateLimited: false, data: null };
+    }
+  }
+  return { ok: false, rateLimited: true, data: null, status: 429 };
+}
+
+async function fetchSeasonEventsWithCache(
+  season: string,
+  doFetch: typeof fetch,
+  nowMs: number = Date.now()
+): Promise<{ ok: boolean; rateLimited: boolean; fromCache: boolean; events: any[] }> {
+  const cached = seasonEventsCache.get(season);
+  if (cached && nowMs - cached.fetchedAt < 120_000) {
+    return { ok: true, rateLimited: false, fromCache: true, events: cached.events };
+  }
+  const res = await fetchJsonWith429Retry(
+    `https://www.thesportsdb.com/api/v1/json/123/eventsseason.php?id=4959&s=${encodeURIComponent(season)}`,
+    doFetch
+  );
+  if (!res.ok) {
+    return { ok: false, rateLimited: res.rateLimited, fromCache: false, events: cached?.events || [] };
+  }
+  const events = Array.isArray(res.data?.events) ? res.data.events : [];
+  if (events.length > 0) {
+    seasonEventsCache.set(season, { events, fetchedAt: nowMs });
+  }
+  return { ok: true, rateLimited: false, fromCache: false, events };
+}
+
+async function fetchPastLeagueEventsWithCache(
+  doFetch: typeof fetch,
+  nowMs: number = Date.now()
+): Promise<{ ok: boolean; rateLimited: boolean; fromCache: boolean; events: any[] }> {
+  if (pastLeagueEventsCache && nowMs - pastLeagueEventsCache.fetchedAt < 60_000) {
+    return { ok: true, rateLimited: false, fromCache: true, events: pastLeagueEventsCache.events };
+  }
+  const res = await fetchJsonWith429Retry(
+    'https://www.thesportsdb.com/api/v1/json/123/eventspastleague.php?id=4959',
+    doFetch
+  );
+  if (!res.ok) {
+    return {
+      ok: false,
+      rateLimited: res.rateLimited,
+      fromCache: false,
+      events: pastLeagueEventsCache?.events || [],
+    };
+  }
+  const events = Array.isArray(res.data?.events) ? res.data.events : [];
+  if (events.length > 0) {
+    pastLeagueEventsCache = { events, fetchedAt: nowMs };
+  }
+  return { ok: true, rateLimited: false, fromCache: false, events };
+}
+
 async function fetchRoundEventsWithCache(
   roundNum: number,
   season: string,
@@ -199,42 +278,42 @@ async function fetchRoundEventsWithCache(
 ): Promise<{ ok: boolean; rateLimited: boolean; fromCache: boolean; events: any[] }> {
   const cacheKey = `${season}::${roundNum}`;
   const cached = roundEventsCache.get(cacheKey);
-  const ttlMs = cached?.hasLive ? 25_000 : 120_000;
+  const ttlMs = cached?.hasLive ? 25_000 : cached?.allFinished ? 3_600_000 : 120_000;
   if (cached && nowMs - cached.fetchedAt < ttlMs) {
     return { ok: true, rateLimited: false, fromCache: true, events: cached.events };
   }
 
-  try {
-    const res = await doFetch(
-      `https://www.thesportsdb.com/api/v1/json/123/eventsround.php?id=4959&r=${roundNum}&s=${encodeURIComponent(season)}`
-    );
-    const text = await res.text();
-    if (res.status === 429 || isRateLimitedText(text)) {
-      return {
-        ok: false,
-        rateLimited: true,
-        fromCache: false,
-        events: cached?.events || [],
-      };
-    }
-    if (!res.ok || !text || text.trim().startsWith('<')) {
-      return { ok: false, rateLimited: false, fromCache: false, events: cached?.events || [] };
-    }
-    const parsed = JSON.parse(text);
-    const events = Array.isArray(parsed?.events) ? parsed.events : [];
-    const hasLive = events.some((ev: any) => {
-      const s = String(ev?.strStatus || '').trim().toUpperCase();
-      return EXPLICIT_LIVE_STATUSES.has(s);
-    });
-    roundEventsCache.set(cacheKey, {
-      events,
-      hasLive,
-      fetchedAt: nowMs,
-    });
-    return { ok: true, rateLimited: false, fromCache: false, events };
-  } catch {
-    return { ok: false, rateLimited: false, fromCache: false, events: cached?.events || [] };
+  const res = await fetchJsonWith429Retry(
+    `https://www.thesportsdb.com/api/v1/json/123/eventsround.php?id=4959&r=${roundNum}&s=${encodeURIComponent(season)}`,
+    doFetch
+  );
+  if (!res.ok) {
+    return {
+      ok: false,
+      rateLimited: res.rateLimited,
+      fromCache: false,
+      events: cached?.events || [],
+    };
   }
+
+  const events = Array.isArray(res.data?.events) ? res.data.events : [];
+  const hasLive = events.some((ev: any) => {
+    const s = String(ev?.strStatus || '').trim().toUpperCase();
+    return EXPLICIT_LIVE_STATUSES.has(s);
+  });
+  const allFinished =
+    events.length >= 9 &&
+    events.every((ev: any) => {
+      const s = String(ev?.strStatus || '').trim().toUpperCase();
+      return EXPLICIT_FINISHED_STATUSES.has(s);
+    });
+  roundEventsCache.set(cacheKey, {
+    events,
+    hasLive,
+    allFinished,
+    fetchedAt: nowMs,
+  });
+  return { ok: true, rateLimited: false, fromCache: false, events };
 }
 
 export interface ParsedSportsDbMatchState {
@@ -500,36 +579,101 @@ export async function fetchOfficialSportsDbStandings(options?: {
   }
 
   // When TheSportsDB free tier truncates lookuptable to Top 5 teams,
-  // also pull recent finished matches beyond BASE_EPL_CUTOFF_DATE to keep clubs 6–18 live.
+  // also pull recent & makeup finished matches beyond BASE_EPL_CUTOFF_DATE so all 18 clubs stay accurate.
   if (data.table.length <= 5) {
+    let roundSyncIncomplete = false;
+    let roundSyncError: string | undefined;
+
     try {
       const seenEvents = new Map<string, any>();
-      const pastRes = await doFetch(
-        'https://www.thesportsdb.com/api/v1/json/123/eventspastleague.php?id=4959'
-      );
-      const pastJson = await parseSafeJson(pastRes);
-      if (Array.isArray(pastJson?.events)) {
-        for (const ev of pastJson.events) {
-          if (ev?.idEvent) seenEvents.set(String(ev.idEvent), ev);
-        }
+      const [seasonRes, pastRes] = await Promise.all([
+        fetchSeasonEventsWithCache(season, doFetch),
+        fetchPastLeagueEventsWithCache(doFetch),
+      ]);
+
+      for (const ev of seasonRes.events) {
+        if (ev?.idEvent) seenEvents.set(String(ev.idEvent), ev);
+      }
+      for (const ev of pastRes.events) {
+        if (ev?.idEvent) seenEvents.set(String(ev.idEvent), ev);
       }
 
-      // Inspect Round 8 onward incrementally, stopping as soon as a round has no finished events
-      for (let r = 8; r <= 34; r++) {
-        const rResult = await fetchRoundEventsWithCache(r, season, doFetch);
-        if (rResult.rateLimited) break;
-        const events = rResult.events;
-        let roundHasFinished = false;
-        for (const ev of events) {
-          if (ev?.idEvent) seenEvents.set(String(ev.idEvent), ev);
-          if (ev?.strStatus === 'FT' || ev?.strStatus === 'AOT') {
-            roundHasFinished = true;
+      const hasFullSeasonFeed = seasonRes.ok && seasonRes.events.length >= 25;
+
+      if (!hasFullSeasonFeed) {
+        if (!pastRes.ok) {
+          roundSyncIncomplete = true;
+          roundSyncError = pastRes.rateLimited
+            ? 'Upstream league feed rate-limited recent matches (HTTP 429).'
+            : 'Upstream league feed failed while fetching recent matches.';
+        }
+
+        if (!roundSyncIncomplete) {
+          let madeRoundNetworkCall = !seasonRes.fromCache || !pastRes.fromCache;
+
+          // Check early rounds with known postponed/makeup fixtures (Rounds 2, 3, 4)
+          for (const makeupRound of [2, 3, 4]) {
+            if (madeRoundNetworkCall) {
+              await sleepMs(120);
+            }
+            const rResult = await fetchRoundEventsWithCache(makeupRound, season, doFetch);
+            if (!rResult.fromCache) {
+              madeRoundNetworkCall = true;
+            }
+            if (!rResult.ok || rResult.rateLimited) {
+              roundSyncIncomplete = true;
+              roundSyncError = rResult.rateLimited
+                ? `Upstream league feed rate-limited Round ${makeupRound} makeup sync (HTTP 429).`
+                : `Upstream league feed failed while syncing Round ${makeupRound}.`;
+              break;
+            }
+            for (const ev of rResult.events) {
+              if (ev?.idEvent) seenEvents.set(String(ev.idEvent), ev);
+            }
+          }
+
+          // Inspect Round 10 onward incrementally, stopping as soon as a round has no finished events
+          if (!roundSyncIncomplete) {
+            for (let r = 10; r <= 34; r++) {
+              if (madeRoundNetworkCall) {
+                await sleepMs(120);
+              }
+              const rResult = await fetchRoundEventsWithCache(r, season, doFetch);
+              if (!rResult.fromCache) {
+                madeRoundNetworkCall = true;
+              }
+              if (!rResult.ok || rResult.rateLimited) {
+                roundSyncIncomplete = true;
+                roundSyncError = rResult.rateLimited
+                  ? `Upstream league feed rate-limited Round ${r} sync (HTTP 429).`
+                  : `Upstream league feed failed while syncing Round ${r}.`;
+                break;
+              }
+              const events = rResult.events;
+              let roundHasFinished = false;
+              for (const ev of events) {
+                if (ev?.idEvent) seenEvents.set(String(ev.idEvent), ev);
+                if (parseSportsDbMatchStatus(ev).status === 'FINISHED') {
+                  roundHasFinished = true;
+                }
+              }
+              if (!roundHasFinished) break;
+            }
           }
         }
-        if (!roundHasFinished) break;
       }
 
-      const newlyCompleted = Array.from(seenEvents.values())
+      if (roundSyncIncomplete) {
+        return {
+          ok: false,
+          liveFetched: false,
+          source: 'Official League Feed',
+          standings: [],
+          error: roundSyncError || 'Upstream league feed returned incomplete match data; existing standings preserved.',
+        };
+      }
+
+      const newlyCompletedRaw = Array.from(seenEvents.values())
         .filter((ev: any) => {
           const parsedState = parseSportsDbMatchStatus(ev);
           const eventDate = String(ev.dateEvent || '');
@@ -538,12 +682,17 @@ export async function fetchOfficialSportsDbStandings(options?: {
         })
         .sort((a: any, b: any) => String(a.dateEvent || '').localeCompare(String(b.dateEvent || '')));
 
-      for (const ev of newlyCompleted) {
+      const appliedMatchSigs = new Set<string>();
+      for (const ev of newlyCompletedRaw) {
         const homeCId = normalizeEplId(ev.strHomeTeam, ev.idHomeTeam);
         const awayCId = normalizeEplId(ev.strAwayTeam, ev.idAwayTeam);
         const homeScore = Number.parseInt(String(ev.intHomeScore ?? ''), 10);
         const awayScore = Number.parseInt(String(ev.intAwayScore ?? ''), 10);
         if (!Number.isFinite(homeScore) || !Number.isFinite(awayScore)) continue;
+
+        const sig = `${String(ev.dateEvent || '').slice(0, 10)}::${homeCId}::${awayCId}`;
+        if (appliedMatchSigs.has(sig)) continue;
+        appliedMatchSigs.add(sig);
 
         const homeRec = standingsMap.get(homeCId);
         const awayRec = standingsMap.get(awayCId);
@@ -592,8 +741,14 @@ export async function fetchOfficialSportsDbStandings(options?: {
           }
         }
       }
-    } catch {
-      // Ignore supplementary round reconciliation failures
+    } catch (err: unknown) {
+      return {
+        ok: false,
+        liveFetched: false,
+        source: 'Official League Feed',
+        standings: [],
+        error: err instanceof Error ? err.message : 'Failed to reconcile round matches for standings.',
+      };
     }
   }
 

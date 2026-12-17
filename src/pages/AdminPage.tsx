@@ -423,6 +423,7 @@ export const AdminPage: React.FC = () => {
   const [isShopUploading, setIsShopUploading] = useState(false);
   const [isSavingShopToFirestore, setIsSavingShopToFirestore] = useState(false);
   const [deletingShopId, setDeletingShopId] = useState<string | null>(null);
+  const [confirmDeleteShopId, setConfirmDeleteShopId] = useState<string | null>(null);
   const [shopStatusToast, setShopStatusToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   // Standings Team Editing Modal State
@@ -1007,20 +1008,18 @@ export const AdminPage: React.FC = () => {
   };
 
   const handleDeleteShopItem = async (id: string, name: string) => {
-    if (!window.confirm(`Are you sure you want to permanently delete "${name}" from Firebase Firestore?`)) {
-      return;
-    }
+    setConfirmDeleteShopId(null);
     setDeletingShopId(id);
     try {
       await deleteShopItem(id);
       setShopStatusToast({
-        message: `Product "${name}" was permanently removed from Firebase Firestore.`,
+        message: `Product "${name}" was permanently removed from the club shop catalog.`,
         type: 'success',
       });
       setTimeout(() => setShopStatusToast(null), 4000);
     } catch (err: any) {
       setShopStatusToast({
-        message: err?.message || 'Failed to delete product from Firestore.',
+        message: err?.message || 'Failed to delete product from the club shop catalog.',
         type: 'error',
       });
     } finally {
@@ -2206,24 +2205,51 @@ export const AdminPage: React.FC = () => {
 
                         <div className="flex items-center gap-2">
                           <button
+                            type="button"
                             onClick={() => handleOpenEditShopItem(item)}
-                            className="p-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 transition-colors"
+                            className="p-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 transition-colors cursor-pointer"
                             title="Edit Product"
                           >
                             <Edit className="w-3.5 h-3.5" />
                           </button>
-                          <button
-                            onClick={() => handleDeleteShopItem(item.id, name)}
-                            disabled={deletingShopId === item.id}
-                            className="p-1.5 rounded-lg bg-red-950/60 hover:bg-red-900/80 text-red-400 border border-red-800/60 transition-colors disabled:opacity-50"
-                            title="Delete Product from Firestore"
-                          >
-                            {deletingShopId === item.id ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            ) : (
-                              <Trash2 className="w-3.5 h-3.5" />
-                            )}
-                          </button>
+                          {confirmDeleteShopId === item.id ? (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteShopItem(item.id, name)}
+                                disabled={deletingShopId === item.id}
+                                className="px-2 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                {deletingShopId === item.id ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  'Confirm'
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteShopId(null)}
+                                disabled={deletingShopId === item.id}
+                                className="px-2 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-[11px] font-semibold transition-colors cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteShopId(item.id)}
+                              disabled={deletingShopId === item.id}
+                              className="p-1.5 rounded-lg bg-red-950/60 hover:bg-red-900/80 text-red-400 border border-red-800/60 transition-colors cursor-pointer disabled:opacity-50"
+                              title="Delete Product"
+                            >
+                              {deletingShopId === item.id ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Trash2 className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
