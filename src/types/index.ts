@@ -186,6 +186,7 @@ export interface StaffMember {
   role: string;
   department: 'Coaching' | 'Medical' | 'Management';
   nationality: string;
+  photoUrl?: string;
 }
 
 export interface ShopItem {

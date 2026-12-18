@@ -35,11 +35,11 @@ interface ClubSettingsRow {
 }
 
 const DEFAULT_STADIUM = {
-  name: 'Halaba Stadium',
+  name: 'Halaba International Stadium',
   capacity: '15,000 Seats',
   city: 'Halaba Kulito',
   region: 'Central Ethiopia Regional State',
-  surface: 'Natural Grass',
+  surface: 'Artificial Turf',
 };
 
 const DEFAULT_COLORS = {
@@ -49,7 +49,7 @@ const DEFAULT_COLORS = {
 };
 
 const DEFAULT_CONTACT = {
-  address: 'Halaba Stadium Sports Complex, Main Boulevard, Halaba Kulito, Ethiopia',
+  address: 'Halaba International Stadium Sports Complex, Main Boulevard, Halaba Kulito, Ethiopia',
   phone: '0465560886 / 0979949740',
   email: 'info@halabacitysc.com',
   mediaEmail: 'press@halabacityfc.et',

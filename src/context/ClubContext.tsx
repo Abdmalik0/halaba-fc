@@ -896,9 +896,30 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const [d1SyncError, setD1SyncError] = useState<string | null>(null);
 
+  const normalizeClubInfoWithUpdates = (info: ClubInfo): ClubInfo => {
+    const rawName = (info?.stadium?.name || '').trim();
+    const rawSurface = (info?.stadium?.surface || '').trim();
+    const rawAddress = (info?.contact?.address || '').trim();
+    return {
+      ...info,
+      stadium: {
+        ...info.stadium,
+        name: !rawName || rawName === 'Halaba Stadium' ? 'Halaba International Stadium' : rawName,
+        surface: !rawSurface || rawSurface === 'Natural Grass' ? 'Artificial Turf' : rawSurface,
+      },
+      contact: {
+        ...info.contact,
+        address:
+          !rawAddress || rawAddress === 'Halaba Stadium Sports Complex, Main Boulevard, Halaba Kulito, Ethiopia'
+            ? 'Halaba International Stadium Sports Complex, Main Boulevard, Halaba Kulito, Ethiopia'
+            : rawAddress,
+      },
+    };
+  };
+
   // Club Info (Cloudflare D1 backed with localStorage offline fallback)
   const [clubInfo, setClubInfo] = useState<ClubInfo>(() =>
-    safeReadStorageJson<ClubInfo>(STORAGE_KEYS.CLUB, initialClubInfo)
+    normalizeClubInfoWithUpdates(safeReadStorageJson<ClubInfo>(STORAGE_KEYS.CLUB, initialClubInfo))
   );
 
   const loadClubSettings = useCallback(async () => {
@@ -916,8 +937,9 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
     if (res.ok && res.data?.configured && res.data.clubInfo && res.data.clubInfo.name) {
-      setClubInfo(res.data.clubInfo);
-      safeWriteStorage(STORAGE_KEYS.CLUB, res.data.clubInfo);
+      const normalizedClub = normalizeClubInfoWithUpdates(res.data.clubInfo);
+      setClubInfo(normalizedClub);
+      safeWriteStorage(STORAGE_KEYS.CLUB, normalizedClub);
     }
   }, []);
 
@@ -1843,8 +1865,75 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return initialPlayers;
   });
 
+  const LEGACY_REMOVED_STAFF_IDS = new Set(['s1', 's3', 's4', 's5', 's6']);
+  const LEGACY_REMOVED_STAFF_NAMES = new Set([
+    'dr. kassim ahmed',
+    'solomon kebede',
+    'getachew dinberu',
+    'worku mengistu',
+    'dr. nahom tsegaye',
+    'melaku belachew',
+  ]);
+
+  const reconcileStaffWithHeadCoach = (list: StaffMember[]): StaffMember[] => {
+    if (!Array.isArray(list) || list.length === 0) return initialStaff;
+    let hasKhalid = false;
+    const filtered: StaffMember[] = [];
+
+    for (const member of list) {
+      const normName = (member.name || '').trim().toLowerCase();
+      const normRole = (member.role || '').trim().toLowerCase();
+
+      if (normName === 'khalid mohammed') {
+        if (!hasKhalid) {
+          hasKhalid = true;
+          filtered.push({
+            ...member,
+            name: 'Khalid Mohammed',
+            role: 'Head Coach',
+            department: 'Coaching' as const,
+          });
+        }
+        continue;
+      }
+
+      if (normName === 'solomon kebede' && normRole.includes('head coach')) {
+        if (!hasKhalid) {
+          hasKhalid = true;
+          filtered.push({
+            ...member,
+            name: 'Khalid Mohammed',
+            role: 'Head Coach',
+            department: 'Coaching' as const,
+          });
+        }
+        continue;
+      }
+
+      if (LEGACY_REMOVED_STAFF_IDS.has(member.id) || LEGACY_REMOVED_STAFF_NAMES.has(normName)) {
+        continue;
+      }
+
+      filtered.push(member);
+    }
+
+    if (!hasKhalid) {
+      filtered.unshift(
+        initialStaff[0] || {
+          id: 's2',
+          name: 'Khalid Mohammed',
+          role: 'Head Coach',
+          department: 'Coaching' as const,
+          nationality: 'Ethiopian',
+        }
+      );
+    }
+
+    return filtered;
+  };
+
   const [staff, setStaff] = useState<StaffMember[]>(() =>
-    safeReadStorageJson<StaffMember[]>(STORAGE_KEYS.STAFF, initialStaff)
+    reconcileStaffWithHeadCoach(safeReadStorageJson<StaffMember[]>(STORAGE_KEYS.STAFF, initialStaff))
   );
 
   const hasLoadedPlayersRef = useRef<boolean>(false);
@@ -1935,8 +2024,9 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }) as StaffMember);
 
     if (liveStaff.length > 0) {
-      setStaff(liveStaff);
-      localStorage.setItem(STORAGE_KEYS.STAFF, JSON.stringify(liveStaff));
+      const reconciledStaff = reconcileStaffWithHeadCoach(liveStaff);
+      setStaff(reconciledStaff);
+      localStorage.setItem(STORAGE_KEYS.STAFF, JSON.stringify(reconciledStaff));
     }
   }, [isAdminLoggedIn, staff.length]);
 
@@ -3799,8 +3889,9 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (res.ok && res.data?.success) {
         if (res.data.clubInfo && res.data.clubInfo.name) {
-          setClubInfo(res.data.clubInfo);
-          safeWriteStorage(STORAGE_KEYS.CLUB, res.data.clubInfo);
+          const normalizedClub = normalizeClubInfoWithUpdates(res.data.clubInfo);
+          setClubInfo(normalizedClub);
+          safeWriteStorage(STORAGE_KEYS.CLUB, normalizedClub);
         }
 
         if (Array.isArray(res.data.players)) {
@@ -3836,8 +3927,9 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
             nationality: data.nationality || 'Ethiopian',
             photoUrl: data.photoUrl,
           }) as StaffMember);
-          setStaff(liveStaff);
-          safeWriteStorage(STORAGE_KEYS.STAFF, liveStaff);
+          const reconciledStaff = reconcileStaffWithHeadCoach(liveStaff);
+          setStaff(reconciledStaff);
+          safeWriteStorage(STORAGE_KEYS.STAFF, reconciledStaff);
         }
 
         if (Array.isArray(res.data.sponsors) && res.data.sponsors.length > 0) {
@@ -3876,13 +3968,13 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const staticJson = await staticRes.json();
           if (staticJson && typeof staticJson === 'object') {
             if (!localStorage.getItem(STORAGE_KEYS.CLUB) && staticJson.clubInfo?.name) {
-              setClubInfo(staticJson.clubInfo);
+              setClubInfo(normalizeClubInfoWithUpdates(staticJson.clubInfo));
             }
             if (!localStorage.getItem(STORAGE_KEYS.PLAYERS) && Array.isArray(staticJson.players) && staticJson.players.length > 0) {
               setPlayers(reconcileSquadWithOfficialList(staticJson.players));
             }
             if (!localStorage.getItem(STORAGE_KEYS.STAFF) && Array.isArray(staticJson.staff) && staticJson.staff.length > 0) {
-              setStaff(staticJson.staff);
+              setStaff(reconcileStaffWithHeadCoach(staticJson.staff));
             }
             if (!localStorage.getItem(STORAGE_KEYS.SPONSORS) && Array.isArray(staticJson.sponsors) && staticJson.sponsors.length > 0) {
               setSponsors(staticJson.sponsors);

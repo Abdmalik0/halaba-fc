@@ -10,11 +10,11 @@
     },
     "founded": 1966,
     "stadium": {
-      "name": "Halaba Stadium",
+      "name": "Halaba International Stadium",
       "capacity": "15,000 Seats",
       "city": "Halaba Kulito",
       "region": "Central Ethiopia Regional State",
-      "surface": "Natural Grass"
+      "surface": "Artificial Turf"
     },
     "colors": {
       "primary": "#c80815",
@@ -22,7 +22,7 @@
       "accent": "#f5b800"
     },
     "contact": {
-      "address": "Halaba Stadium Sports Complex, Main Boulevard, Halaba Kulito, Ethiopia",
+      "address": "Halaba International Stadium Sports Complex, Main Boulevard, Halaba Kulito, Ethiopia",
       "phone": "0465560886 / 0979949740",
       "email": "info@halabacitysc.com",
       "mediaEmail": "press@halabacityfc.et",
@@ -349,7 +349,7 @@
     },
     {
       "id": "s2",
-      "name": "Solomon Kebede",
+      "name": "Khalid Mohammed",
       "role": "Head Coach",
       "department": "Coaching",
       "nationality": "Ethiopian"
@@ -441,7 +441,7 @@
       "order": 4
     }
   ],
-  "hash": "60ffcbc1d454dfe6",
+  "hash": "2d54b023cdf63608",
   "source": "static-build",
-  "generatedAt": "2026-12-03T09:08:26.453Z"
+  "generatedAt": "2026-12-18T22:33:46.294Z"
 }

@@ -249,12 +249,12 @@ export async function loadEdgeClubSnapshot(
 ): Promise<EdgeClubSnapshot> {
   const snapshot: EdgeClubSnapshot = {
     clubName: 'Halaba City FC',
-    stadiumName: 'Halaba Stadium',
+    stadiumName: 'Halaba International Stadium',
     city: 'Halaba Kulito',
     region: 'Central Ethiopia Region',
     phone: '0465560886 / 0979949740',
     email: 'info@halabacitysc.com',
-    address: 'Halaba Stadium Sports Complex, Main Boulevard, Halaba Kulito, Ethiopia',
+    address: 'Halaba International Stadium Sports Complex, Main Boulevard, Halaba Kulito, Ethiopia',
     sameAs: ['https://www.facebook.com/halabasportt/'],
     liveMatch: null,
     nextMatch: FALLBACK_NEXT_MATCH,
@@ -616,13 +616,13 @@ export function buildEdgeSeoOutput(
     about: {
       title: 'Squad, Staff & History Since 1966 | HALABA City FC',
       description:
-        'Explore the HALABA City FC first-team squad, coaching staff, Halaba Stadium details, official sponsors, and club history since 1966.',
+        'Explore the HALABA City FC first-team squad, coaching staff, Halaba International Stadium details, official sponsors, and club history since 1966.',
       breadcrumb: 'About & Squad',
     },
     contact: {
       title: 'Contact Club Office & Press (ያግኙን) | HALABA City FC',
       description:
-        'Contact HALABA City FC administration, media desk, and Halaba Stadium ticket office in Halaba Kulito, Central Ethiopia.',
+        'Contact HALABA City FC administration, media desk, and Halaba International Stadium ticket office in Halaba Kulito, Central Ethiopia.',
       breadcrumb: 'Contact',
     },
     'verify-certificate': {

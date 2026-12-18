@@ -11,11 +11,11 @@ export const initialClubInfo: ClubInfo = {
   },
   founded: 1966,
   stadium: {
-    name: 'Halaba Stadium',
+    name: 'Halaba International Stadium',
     capacity: '15,000 Seats',
     city: 'Halaba Kulito',
     region: 'Central Ethiopia Regional State',
-    surface: 'Natural Grass',
+    surface: 'Artificial Turf',
   },
   colors: {
     primary: '#c80815', // Scarlet Red
@@ -23,7 +23,7 @@ export const initialClubInfo: ClubInfo = {
     accent: '#f5b800', // Gold
   },
   contact: {
-    address: 'Halaba Stadium Sports Complex, Main Boulevard, Halaba Kulito, Ethiopia',
+    address: 'Halaba International Stadium Sports Complex, Main Boulevard, Halaba Kulito, Ethiopia',
     phone: '0465560886 / 0979949740',
     email: 'info@halabacitysc.com',
     mediaEmail: 'press@halabacityfc.et',
@@ -1053,12 +1053,7 @@ export const initialPlayers: Player[] = [
 ];
 
 export const initialStaff: StaffMember[] = [
-  { id: 's1', name: 'Dr. Kassim Ahmed', role: 'Club President', department: 'Management', nationality: 'Ethiopian' },
-  { id: 's2', name: 'Solomon Kebede', role: 'Head Coach', department: 'Coaching', nationality: 'Ethiopian' },
-  { id: 's3', name: 'Getachew Dinberu', role: 'Assistant Coach', department: 'Coaching', nationality: 'Ethiopian' },
-  { id: 's4', name: 'Worku Mengistu', role: 'Goalkeeping Coach', department: 'Coaching', nationality: 'Ethiopian' },
-  { id: 's5', name: 'Dr. Nahom Tsegaye', role: 'Chief Medical Officer & Physiotherapist', department: 'Medical', nationality: 'Ethiopian' },
-  { id: 's6', name: 'Melaku Belachew', role: 'Academy Director & Youth Scout', department: 'Coaching', nationality: 'Ethiopian' },
+  { id: 's2', name: 'Khalid Mohammed', role: 'Head Coach', department: 'Coaching', nationality: 'Ethiopian' },
 ];
 
 export const initialMemberships: MembershipApplication[] = [];

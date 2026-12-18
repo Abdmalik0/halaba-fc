@@ -616,7 +616,7 @@ async function startServer() {
           } catch (err: any) {
             console.warn('[LatestAPK] Failed streaming private GitHub APK asset:', err?.message || err);
           }
-          return res.redirect('/HalabaCityFC-v1.0-debug.apk');
+          return res.redirect('/HalabaCityFC-v1.0-release.apk');
         }
         return res.redirect(apk.downloadUrl);
       }
@@ -665,9 +665,13 @@ async function startServer() {
         if (Array.isArray(releases) && releases.length > 0) {
           for (const rel of releases) {
             if (rel?.draft) continue;
-            const apkAsset = rel.assets?.find((a: any) =>
-              typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.apk')
-            );
+            const apkAssets = Array.isArray(rel.assets)
+              ? rel.assets.filter(
+                  (a: any) => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.apk')
+                )
+              : [];
+            const apkAsset =
+              apkAssets.find((a: any) => !a.name.toLowerCase().includes('debug')) || apkAssets[0];
 
             if (apkAsset && typeof apkAsset.browser_download_url === 'string') {
               const sizeMB = (apkAsset.size / (1024 * 1024)).toFixed(1);
@@ -704,7 +708,7 @@ async function startServer() {
         const fileName =
           typeof manifest?.fileName === 'string' && manifest.fileName.trim()
             ? manifest.fileName.trim()
-            : 'HalabaCityFC-v1.0-debug.apk';
+            : 'HalabaCityFC-v1.0-release.apk';
         const rawDownloadUrl =
           typeof manifest?.downloadUrl === 'string' && manifest.downloadUrl.trim()
             ? manifest.downloadUrl.trim()
@@ -741,8 +745,8 @@ async function startServer() {
     }
 
     const defaultApk: NonNullable<typeof cachedApkInfo> = {
-      downloadUrl: `${origin}/HalabaCityFC-v1.0-debug.apk`,
-      fileName: 'HalabaCityFC-v1.0-debug.apk',
+      downloadUrl: `${origin}/HalabaCityFC-v1.0-release.apk`,
+      fileName: 'HalabaCityFC-v1.0-release.apk',
       version: 'v1.0.32',
       sizeBytes: 4254016,
       sizeFormatted: '4.1 MB',

@@ -63,66 +63,137 @@ jobs:
       - name: Make Gradle executable
         run: chmod +x android/gradlew
 
-      - name: Build Debug APK
+      - name: Resolve Version Metadata
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            VERSION_TAG="${{ github.ref_name }}"
+          else
+            VERSION_TAG="v1.0.${{ github.run_number }}"
+          fi
+          echo "VERSION_TAG=${VERSION_TAG}" >> "$GITHUB_ENV"
+          echo "ANDROID_VERSION_CODE=${{ github.run_number }}" >> "$GITHUB_ENV"
+          echo "ANDROID_VERSION_NAME=${VERSION_TAG#v}" >> "$GITHUB_ENV"
+
+      - name: Prepare Android Release Signing
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS_VAL: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          KEYSTORE_PATH="/tmp/halaba-release.jks"
+          rm -f "$KEYSTORE_PATH"
+
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS_VAL" ] && [ -n "$KEY_PASS" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$KEYSTORE_PATH"
+            echo "ANDROID_KEYSTORE_FILE=${KEYSTORE_PATH}" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASSWORD=${KEYSTORE_PASS}" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=${KEY_ALIAS_VAL}" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=${KEY_PASS}" >> "$GITHUB_ENV"
+            echo "USING_PERSISTENT_KEY=true" >> "$GITHUB_ENV"
+            echo "Using persistent release signing keystore from GitHub Secrets."
+          else
+            TEMP_PASS=$(openssl rand -hex 24)
+            echo "::add-mask::${TEMP_PASS}"
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_PATH" \
+              -storetype PKCS12 \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -alias halaba-release \
+              -storepass "$TEMP_PASS" \
+              -keypass "$TEMP_PASS" \
+              -dname "CN=Halaba City FC, O=Halaba City FC, C=ET"
+            echo "ANDROID_KEYSTORE_FILE=${KEYSTORE_PATH}" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASSWORD=${TEMP_PASS}" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=halaba-release" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=${TEMP_PASS}" >> "$GITHUB_ENV"
+            echo "USING_PERSISTENT_KEY=false" >> "$GITHUB_ENV"
+            {
+              echo "### Android Release Signing Notice"
+              echo "Built a signed release APK using an ephemeral CI keystore because persistent keystore secrets were not configured."
+              echo "To preserve the same signing certificate across upgrades (and for Google Play), set these GitHub Repository Secrets:"
+              echo "- \`ANDROID_KEYSTORE_BASE64\`"
+              echo "- \`ANDROID_KEYSTORE_PASSWORD\`"
+              echo "- \`ANDROID_KEY_ALIAS\`"
+              echo "- \`ANDROID_KEY_PASSWORD\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Build Signed Release APK
         run: |
           cd android
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Verify APK Signature
+        run: |
+          APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            echo "Signed release APK not found at $APK_PATH"
+            exit 1
+          fi
+          APKSIGNER=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --verbose "$APK_PATH"
+          else
+            jarsigner -verify -verbose -certs "$APK_PATH"
+          fi
+
+      - name: Clean Up Temporary Keystore
+        if: always()
+        run: rm -f /tmp/halaba-release.jks
 
       - name: Prepare APK & Release Metadata
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p build-output
-          cp android/app/build/outputs/apk/debug/app-debug.apk build-output/HalabaCityFC-v1.0-debug.apk
-          cp build-output/HalabaCityFC-v1.0-debug.apk public/HalabaCityFC-v1.0-debug.apk
+          cp android/app/build/outputs/apk/release/app-release.apk build-output/HalabaCityFC-v1.0-release.apk
+          cp build-output/HalabaCityFC-v1.0-release.apk public/HalabaCityFC-v1.0-release.apk
 
-          if [ "${{ github.ref_type }}" = "tag" ]; then
-            VERSION_TAG="${{ github.ref_name }}"
-          else
-            VERSION_TAG="v1.0.${{ github.run_number }}"
-          fi
-
-          SIZE_BYTES=$(stat -c '%s' build-output/HalabaCityFC-v1.0-debug.apk)
+          SIZE_BYTES=$(stat -c '%s' build-output/HalabaCityFC-v1.0-release.apk)
           SIZE_MB=$(awk "BEGIN {printf \"%.1f MB\", ${SIZE_BYTES}/1048576}")
           PUBLISHED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-          GH_RELEASE_URL="https://github.com/${{ github.repository }}/releases/download/${VERSION_TAG}/HalabaCityFC-v1.0-debug.apk"
+          GH_RELEASE_URL="https://github.com/${{ github.repository }}/releases/download/${VERSION_TAG}/HalabaCityFC-v1.0-release.apk"
 
           IS_PRIVATE=$(gh api "repos/${{ github.repository }}" --jq '.private' 2>/dev/null || echo "true")
           if [ "$IS_PRIVATE" = "false" ]; then
             DOWNLOAD_URL="$GH_RELEASE_URL"
           else
-            DOWNLOAD_URL="https://halabacitysc.com/HalabaCityFC-v1.0-debug.apk"
+            DOWNLOAD_URL="https://halabacitysc.com/HalabaCityFC-v1.0-release.apk"
           fi
 
-          echo "VERSION_TAG=${VERSION_TAG}" >> "$GITHUB_ENV"
           echo "GH_RELEASE_URL=${GH_RELEASE_URL}" >> "$GITHUB_ENV"
 
           cat <<EOF > public/apk-manifest.json
           {
             "version": "${VERSION_TAG}",
-            "fileName": "HalabaCityFC-v1.0-debug.apk",
+            "fileName": "HalabaCityFC-v1.0-release.apk",
             "downloadUrl": "${DOWNLOAD_URL}",
             "githubReleaseUrl": "${GH_RELEASE_URL}",
+            "signed": true,
+            "buildType": "release",
             "sizeBytes": ${SIZE_BYTES},
             "sizeFormatted": "${SIZE_MB}",
             "publishedAt": "${PUBLISHED_AT}"
           }
           EOF
 
-          ls -lh public/HalabaCityFC-v1.0-debug.apk
+          ls -lh public/HalabaCityFC-v1.0-release.apk
           cat public/apk-manifest.json
 
-      - name: Publish GitHub Release with Latest APK
+      - name: Publish GitHub Release with Latest Signed APK
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if gh release view "${VERSION_TAG}" >/dev/null 2>&1; then
-            gh release upload "${VERSION_TAG}" build-output/HalabaCityFC-v1.0-debug.apk --clobber
+            gh release upload "${VERSION_TAG}" build-output/HalabaCityFC-v1.0-release.apk --clobber
             gh release edit "${VERSION_TAG}" --latest --title "Halaba City FC Android ${VERSION_TAG}"
           else
-            gh release create "${VERSION_TAG}" build-output/HalabaCityFC-v1.0-debug.apk \
+            gh release create "${VERSION_TAG}" build-output/HalabaCityFC-v1.0-release.apk \
               --title "Halaba City FC Android ${VERSION_TAG}" \
-              --notes "Automated Android APK build (${VERSION_TAG}) from commit ${GITHUB_SHA::7}." \
+              --notes "Automated signed Android release APK (${VERSION_TAG}) from commit ${GITHUB_SHA::7}." \
               --latest
           fi
 
@@ -130,25 +201,26 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: HalabaCityFC-Android-APK
-          path: build-output/HalabaCityFC-v1.0-debug.apk
+          path: build-output/HalabaCityFC-v1.0-release.apk
           if-no-files-found: error
           retention-days: 30
 
-      - name: Sync Latest APK & Manifest to main for Cloudflare Pages
+      - name: Sync Latest Signed APK & Manifest to main for Cloudflare Pages
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          cp build-output/HalabaCityFC-v1.0-debug.apk /tmp/HalabaCityFC-v1.0-debug.apk
+          cp build-output/HalabaCityFC-v1.0-release.apk /tmp/HalabaCityFC-v1.0-release.apk
           cp public/apk-manifest.json /tmp/apk-manifest.json
 
           git fetch origin main
           git checkout -B main origin/main
 
-          cp /tmp/HalabaCityFC-v1.0-debug.apk public/HalabaCityFC-v1.0-debug.apk
+          git rm -f --ignore-unmatch public/HalabaCityFC-*-debug.apk
+          cp /tmp/HalabaCityFC-v1.0-release.apk public/HalabaCityFC-v1.0-release.apk
           cp /tmp/apk-manifest.json public/apk-manifest.json
 
-          git add public/HalabaCityFC-v1.0-debug.apk public/apk-manifest.json
-          git commit -m "chore(android): publish latest APK ${VERSION_TAG} [skip ci]" || echo "No changes to commit"
+          git add public/HalabaCityFC-v1.0-release.apk public/apk-manifest.json
+          git commit -m "chore(android): publish latest signed APK ${VERSION_TAG} [skip ci]" || echo "No changes to commit"
           git pull --rebase origin main
           git push origin HEAD:refs/heads/main

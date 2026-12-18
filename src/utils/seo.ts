@@ -260,9 +260,9 @@ const ROUTE_META: Record<SeoPageRoute, RouteMetaText> = {
       om: 'Taphattoota, Leenjistoota fi Seenaa | HALABA City FC',
     },
     description: {
-      en: 'Explore the HALABA City FC first-team squad, technical staff, Halaba Stadium details, sponsors, and club history since 1966.',
-      am: 'የሀላባ ከተማ እግርኳስ ክለብ ተጫዋቾችን፣ አሰልጣኞችን፣ የሀላባ ስታዲየም መረጃን እና ከ1966 ጀምሮ ያለውን ታሪክ ይወቁ።',
-      om: 'Taphattoota garee jalqabaa, hojjettoota teeknikaa, Istaadiyeemii Halaabaa fi seenaa HALABA City FC bara 1966 irraa kaasee ilaalaa.',
+      en: 'Explore the HALABA City FC first-team squad, technical staff, Halaba International Stadium details, sponsors, and club history since 1966.',
+      am: 'የሀላባ ከተማ እግርኳስ ክለብ ተጫዋቾችን፣ አሰልጣኞችን፣ የሀላባ ኢንተርናሽናል ስታዲየም መረጃን እና ከ1966 ጀምሮ ያለውን ታሪክ ይወቁ።',
+      om: 'Taphattoota garee jalqabaa, hojjettoota teeknikaa, Istaadiyeemii Idil-Addunyaa Halaabaa fi seenaa HALABA City FC bara 1966 irraa kaasee ilaalaa.',
     },
     breadcrumbLabel: {
       en: 'About & Squad',
@@ -277,9 +277,9 @@ const ROUTE_META: Record<SeoPageRoute, RouteMetaText> = {
       om: 'Nu Quunnamaa | HALABA City FC',
     },
     description: {
-      en: 'Contact HALABA City FC administration, media desk, and Halaba Stadium ticket office in Halaba Kulito, Central Ethiopia.',
+      en: 'Contact HALABA City FC administration, media desk, and Halaba International Stadium ticket office in Halaba Kulito, Central Ethiopia.',
       am: 'የሀላባ ከተማ እግርኳስ ክለብ ጽህፈት ቤትን፣ ሚዲያ ክፍልን እና በሀላባ ቁሊቶ የሚገኘውን የትኬት ቢሮ ያግኙ።',
-      om: 'Waajjira bulchiinsa HALABA City FC, damee miidiyaa fi waajjira tikkeettii Istaadiyeemii Halaabaa quunnamaa.',
+      om: 'Waajjira bulchiinsa HALABA City FC, damee miidiyaa fi waajjira tikkeettii Istaadiyeemii Idil-Addunyaa Halaabaa quunnamaa.',
     },
     breadcrumbLabel: {
       en: 'Contact',
@@ -393,7 +393,7 @@ export function buildDynamicJsonLdGraph(params: SeoParams): Record<string, unkno
     },
     location: {
       '@type': 'StadiumOrArena',
-      name: clubInfo.stadium?.name || 'Halaba Stadium',
+      name: clubInfo.stadium?.name || 'Halaba International Stadium',
       address: {
         '@type': 'PostalAddress',
         addressLocality: clubInfo.stadium?.city || 'Halaba Kulito',

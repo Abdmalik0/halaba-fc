@@ -30,7 +30,7 @@ interface LatestApkInfo {
 
 const DEFAULT_APK: LatestApkInfo = {
   downloadUrl: resolveApiUrl('/api/latest-apk?download=1'),
-  fileName: 'HalabaCityFC-v1.0-debug.apk',
+  fileName: 'HalabaCityFC-v1.0-release.apk',
   version: 'Latest',
   sizeFormatted: 'Android APK',
 };

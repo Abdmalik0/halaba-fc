@@ -176,6 +176,7 @@ export const playerTranslations: Record<string, Record<Language, string>> = {
 
   // Management Staff
   'Dr. Kassim Ahmed': { en: 'Dr. Kassim Ahmed', am: 'ዶ/ር ቃሲም አህመድ', om: 'Dr. Qaasim Ahimad' },
+  'Khalid Mohammed': { en: 'Khalid Mohammed', am: 'ካሊድ መሐመድ', om: 'Khaalid Mahaammad' },
   'Solomon Kebede': { en: 'Solomon Kebede', am: 'ሰለሞን ከበደ', om: 'Solomoon Kabbadaa' },
   'Getachew Dinberu': { en: 'Getachew Dinberu', am: 'ጌታቸው ድንበሩ', om: 'Getaachoo Dinbaruu' },
   'Worku Mengistu': { en: 'Worku Mengistu', am: 'ወርቁ መንግስቱ', om: 'Warquu Mangistuu' },
@@ -223,9 +224,9 @@ export const getLocalizedDepartment = (dept: string, lang: Language = 'en'): str
 };
 
 export const venueTranslations: Record<string, Record<Language, string>> = {
-  'Halaba Stadium, Halaba Kulito': { en: 'Halaba Stadium, Halaba Kulito', am: 'ሀላባ ስታዲየም፣ ሀላባ ቁሊቶ', om: 'Istaadiyeemii Halabaa, Halaba Qulitoo' },
-  'Halaba International Stadium': { en: 'Halaba Stadium, Halaba Kulito', am: 'ሀላባ ስታዲየም፣ ሀላባ ቁሊቶ', om: 'Istaadiyeemii Halabaa, Halaba Qulitoo' },
-  'Halaba Stadium': { en: 'Halaba Stadium', am: 'ሀላባ ስታዲየም', om: 'Istaadiyeemii Halabaa' },
+  'Halaba Stadium, Halaba Kulito': { en: 'Halaba International Stadium, Halaba Kulito', am: 'ሀላባ ኢንተርናሽናል ስታዲየም፣ ሀላባ ቁሊቶ', om: 'Istaadiyeemii Idil-Addunyaa Halabaa, Halaba Qulitoo' },
+  'Halaba International Stadium': { en: 'Halaba International Stadium, Halaba Kulito', am: 'ሀላባ ኢንተርናሽናል ስታዲየም፣ ሀላባ ቁሊቶ', om: 'Istaadiyeemii Idil-Addunyaa Halabaa, Halaba Qulitoo' },
+  'Halaba Stadium': { en: 'Halaba International Stadium', am: 'ሀላባ ኢንተርናሽናል ስታዲየም', om: 'Istaadiyeemii Idil-Addunyaa Halabaa' },
   'Addis Ababa Stadium': { en: 'Addis Ababa Stadium', am: 'አዲስ አበባ ስታዲየም', om: 'Istaadiyeemii Finfinnee' },
   'Adama Science and Technology University Stadium': { en: 'Adama Science & Tech Univ. Stadium', am: 'አዳማ ሳይንስና ቴክኖሎጂ ዩኒቨርሲቲ ስታዲየም', om: 'Istaadiyeemii Yuunivarsiitii ASTU Adaamaa' },
   'Wolaita Sodo Stadium, Wolaita Sodo': { en: 'Wolaita Sodo Stadium, Wolaita Sodo', am: 'ወላይታ ሶዶ ስታዲየም፣ ወላይታ ሶዶ', om: 'Istaadiyeemii Walaayittaa Soddoo' },

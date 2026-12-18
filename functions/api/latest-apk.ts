@@ -99,9 +99,11 @@ async function fetchGitHubReleaseApk(
     for (const rel of releases) {
       if (rel?.draft) continue;
       const assets = Array.isArray(rel?.assets) ? rel.assets : [];
-      const apkAsset = assets.find(
+      const apkAssets = assets.filter(
         (a: any) => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.apk')
       );
+      const apkAsset =
+        apkAssets.find((a: any) => !a.name.toLowerCase().includes('debug')) || apkAssets[0];
 
       if (!apkAsset || typeof apkAsset.browser_download_url !== 'string') {
         continue;
@@ -160,7 +162,7 @@ async function fetchManifestApk(
     const rawFileName =
       typeof manifest?.fileName === 'string' && manifest.fileName.trim()
         ? manifest.fileName.trim()
-        : 'HalabaCityFC-v1.0-debug.apk';
+        : 'HalabaCityFC-v1.0-release.apk';
     const rawDownloadUrl =
       typeof manifest?.downloadUrl === 'string' && manifest.downloadUrl.trim()
         ? manifest.downloadUrl.trim()
@@ -239,7 +241,7 @@ async function serveApkDownload(
     } catch (err: any) {
       console.warn('[LatestAPK] Failed streaming private GitHub APK asset:', err?.message || err);
     }
-    return Response.redirect(new URL('/HalabaCityFC-v1.0-debug.apk', origin).toString(), 302);
+    return Response.redirect(new URL('/HalabaCityFC-v1.0-release.apk', origin).toString(), 302);
   }
 
   return Response.redirect(apk.downloadUrl, 302);
@@ -266,8 +268,8 @@ export async function onRequestGet(context: {
   };
 
   const defaultApk: ApkInfo = {
-    downloadUrl: new URL('/HalabaCityFC-v1.0-debug.apk', url.origin).toString(),
-    fileName: 'HalabaCityFC-v1.0-debug.apk',
+    downloadUrl: new URL('/HalabaCityFC-v1.0-release.apk', url.origin).toString(),
+    fileName: 'HalabaCityFC-v1.0-release.apk',
     version: 'v1.0.32',
     sizeBytes: 4254016,
     sizeFormatted: '4.1 MB',

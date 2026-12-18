@@ -25,8 +25,19 @@ This project is fully configured to compile your website into an installable And
    - Install Node.js 22 & Java 21 (Temurin)
    - Compile your React/Vite web application
    - Synchronize Capacitor Android files
-   - Run Gradle to assemble the Android APK (`./gradlew assembleDebug`)
-   - Package the resulting `.apk` file
+   - Run Gradle to assemble the signed release Android APK (`./gradlew assembleRelease`)
+   - Verify the APK signature and package `HalabaCityFC-v1.0-release.apk`
+
+---
+
+## 🔐 Optional: Persistent Release Keystore (Recommended for Updates & Play Store)
+
+Without extra setup, GitHub Actions automatically generates a temporary signing key so every build still produces a valid signed release APK. To keep the **exact same signing certificate** across future updates (so users can upgrade in place without uninstalling), add these four **Repository Secrets** in **Settings → Secrets and variables → Actions**:
+
+- `ANDROID_KEYSTORE_BASE64`: Base64-encoded `.jks` keystore file
+- `ANDROID_KEYSTORE_PASSWORD`: Keystore password
+- `ANDROID_KEY_ALIAS`: Key alias inside the keystore
+- `ANDROID_KEY_PASSWORD`: Key password
 
 ---
 
@@ -35,18 +46,18 @@ This project is fully configured to compile your website into an installable And
 ### Option A: From GitHub Actions Artifacts
 1. Once the workflow run finishes with a green checkmark (usually ~2 to 3 minutes), click on the run title (e.g. *"Build Android APK"*).
 2. Scroll down to the **Artifacts** section at the bottom of the page.
-3. Click on **`HalabaCityFC-Android-APK`** to download the zip containing `HalabaCityFC-v1.0-debug.apk`.
+3. Click on **`HalabaCityFC-Android-APK`** to download the zip containing `HalabaCityFC-v1.0-release.apk`.
 
 ### Option B: From GitHub Releases
 1. When triggered or when a tag is pushed, GitHub Actions publishes the APK directly to your **Releases** section.
 2. Go to `https://github.com/YOUR_USERNAME/halaba-fc/releases`.
-3. Download **`HalabaCityFC-v1.0-debug.apk`** with one click directly to your Android device.
+3. Download **`HalabaCityFC-v1.0-release.apk`** with one click directly to your Android device.
 
 ---
 
 ## 📲 How to Install the APK on Your Android Device
 
-1. Download or transfer `HalabaCityFC-v1.0-debug.apk` to your Android phone.
+1. Download or transfer `HalabaCityFC-v1.0-release.apk` to your Android phone.
 2. Tap the file in your notification bar or in your phone's **Files / Downloads** app.
 3. If Android displays a message: *"For your security, your phone is not allowed to install unknown apps from this source"*:
    - Tap **Settings**.
