@@ -107,7 +107,7 @@ export const normalizeTeamKey = (rawId?: string, rawName?: string): string => {
   if (str.includes('electric') || rawId === '146920') return 'electric';
   if (str.includes('fasil') || rawId === '141026') return 'fasil';
   if (str.includes('bahir') || rawId === '141025') return 'bahirdar';
-  if (str.includes('bunna') || (str.includes('coffee') && !str.includes('sidama'))) return 'bunna';
+  if ((str.includes('bunna') || str.includes('coffee')) && !str.includes('sidama')) return 'bunna';
   if (str.includes('george') || str.includes('giorgis')) return 'saintgeorge';
   if (str.includes('defence') || str.includes('mekelakeya')) return 'defence';
   if (str.includes('welwalo')) return 'welwalo';

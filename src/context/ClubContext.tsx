@@ -292,7 +292,7 @@ export const normalizeEplTeamId = (rawId?: string, rawName?: string): string => 
   if (str.includes('electric') || rawId === '146920') return 'electric';
   if (str.includes('bahir') || rawId === '141026') return 'bahirdar';
   if (str.includes('fasil') || rawId === '141029') return 'fasil';
-  if (str.includes('bunna') || (str.includes('coffee') && !str.includes('sidama'))) return 'bunna';
+  if ((str.includes('bunna') || str.includes('coffee')) && !str.includes('sidama')) return 'bunna';
   if (str.includes('george') || str.includes('giorgis')) return 'saintgeorge';
   if (str.includes('defence') || str.includes('mekelakeya') || str.includes('mechal') || rawId === '143767') return 'defence';
   if (str.includes('welwalo')) return 'welwalo';
