@@ -19,7 +19,6 @@ import {
   Sparkles,
   ArrowUp,
   ArrowDown,
-  Layers,
   Loader2,
   ShieldCheck,
   Database,

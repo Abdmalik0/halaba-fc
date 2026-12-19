@@ -30,6 +30,8 @@ export interface CloudflareEnv {
   SALES_LOGIN_EMAIL?: string;
   SALES_LOGIN_PASSWORD?: string;
   ALLOWED_ORIGINS?: string;
+  ALLOW_DEV_ORIGINS?: string;
+  NODE_ENV?: string;
   CHAPA_SECRET_KEY?: string;
   PUBLIC_BASE_URL?: string;
 }
@@ -44,18 +46,40 @@ const DEFAULT_PUBLIC_CACHE = 'public, max-age=60, s-maxage=120, stale-while-reva
 
 const MAX_JSON_BODY_BYTES = 2 * 1024 * 1024;
 
-const ALLOWED_ORIGIN_PATTERNS: RegExp[] = [
+const PRODUCTION_ALLOWED_ORIGIN_PATTERNS: RegExp[] = [
   /^https:\/\/(www\.)?halabacitysc\.com$/i,
   /^https:\/\/([a-z0-9-]+\.)?halaba-fc\.pages\.dev$/i,
   /^https:\/\/halaba-fc\.pages\.dev$/i,
   /^https:\/\/abdmalik0\.github\.io$/i,
-  /^https?:\/\/localhost(:\d+)?$/i,
-  /^https?:\/\/127\.0\.0\.1(:\d+)?$/i,
   /^capacitor:\/\/localhost$/i,
   /^ionic:\/\/localhost$/i,
+];
+
+const DEV_PREVIEW_ORIGIN_PATTERNS: RegExp[] = [
+  /^https?:\/\/localhost(:\d+)?$/i,
+  /^https?:\/\/127\.0\.0\.1(:\d+)?$/i,
   /^https:\/\/[a-z0-9-]+\.europe-west2\.run\.app$/i,
   /^https:\/\/ais-(?:dev|pre)-[a-z0-9-]+\.[a-z0-9-]+\.run\.app$/i,
 ];
+
+export function isDevPreviewEnvironment(request: Request, env?: CloudflareEnv): boolean {
+  if (env?.ALLOW_DEV_ORIGINS === 'true') {
+    return true;
+  }
+  if (typeof env?.NODE_ENV === 'string' && env.NODE_ENV.trim().toLowerCase() !== 'production') {
+    return true;
+  }
+  try {
+    const reqUrl = new URL(request.url);
+    return (
+      /^(?:localhost|127\.0\.0\.1)$/i.test(reqUrl.hostname) ||
+      /^[a-z0-9-]+\.europe-west2\.run\.app$/i.test(reqUrl.hostname) ||
+      /^ais-(?:dev|pre)-[a-z0-9-]+\.[a-z0-9-]+\.run\.app$/i.test(reqUrl.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
 
 export function resolveAllowedOrigin(request: Request, env?: CloudflareEnv): string | null {
   const origin = request.headers.get('Origin');
@@ -75,9 +99,17 @@ export function resolveAllowedOrigin(request: Request, env?: CloudflareEnv): str
     }
   }
 
-  for (const pattern of ALLOWED_ORIGIN_PATTERNS) {
+  for (const pattern of PRODUCTION_ALLOWED_ORIGIN_PATTERNS) {
     if (pattern.test(origin)) {
       return origin;
+    }
+  }
+
+  if (isDevPreviewEnvironment(request, env)) {
+    for (const pattern of DEV_PREVIEW_ORIGIN_PATTERNS) {
+      if (pattern.test(origin)) {
+        return origin;
+      }
     }
   }
 

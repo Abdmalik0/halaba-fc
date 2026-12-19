@@ -55,7 +55,7 @@ Please include in your report:
   - `requireAdminAuth()` explicitly rejects `halaba_sales_` tokens with HTTP `403`, preventing privilege escalation into club donations, memberships, CMS mutations, record clearing, or sales-account administration.
 
 ### CORS, HTTP Headers & Rate Limiting
-- **CORS (`cf-lib/d1.ts`):** Authenticated endpoints restrict `Access-Control-Allow-Origin` + `Access-Control-Allow-Credentials: true` + `Vary: Origin` strictly to allowlisted club/localhost/Capacitor/preview origins (`ALLOWED_ORIGINS` + compiled `ALLOWED_ORIGIN_PATTERNS`).
+- **CORS (`cf-lib/d1.ts`, `server.ts`):** Authenticated endpoints restrict `Access-Control-Allow-Origin` + `Access-Control-Allow-Credentials: true` + `Vary: Origin` strictly to production club/Capacitor origins (`PRODUCTION_ALLOWED_ORIGIN_PATTERNS` + `ALLOWED_ORIGINS`), while `localhost`/`127.0.0.1`/`*.run.app` preview patterns are permitted only in non-production environments or when `ALLOW_DEV_ORIGINS=true`.
 - **Headers (`public/_headers`):** Configures HSTS, `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, `Permissions-Policy`, Content Security Policy (`Content-Security-Policy`), and `X-Robots-Tag: noindex, nofollow` + `Cache-Control: no-store` on `/admin` and `/sales`.
 - **Rate Limiting (`cf-lib/rateLimit.ts`):** Isolate-level sliding-window throttling protects login, payment initialization/verification, donation certificate verification, admin clear-records, and public proxy endpoints.
 - **SSRF Control (`/api/club-badge`):** Validates badge filenames against `^[A-Za-z0-9_-]{1,120}\.(?:png|jpe?g|webp)$` before fetching from TheSportsDB media host.
@@ -68,7 +68,7 @@ All production Chapa transactions MUST follow `cf-lib/payments.ts`:
 1. **Server-Authoritative Pricing:** Membership tier prices (`200`, `500`, `1000` ETB) and shop merchandise unit prices (read from D1 or Firestore `/products/{id}`) MUST be resolved server-side. Client-supplied totals are ignored or validated against bounds (`DONATION`: `1..1,000,000` ETB; `SHOP_ORDER`: quantity `1..20`).
 2. **Pre-Initialization Ledger Row:** `POST /api/initialize-payment` creates an unpredictable CSPRNG `tx_ref` and stores a `PENDING` row in D1 `payment_transactions` before contacting Chapa, and validates that returned checkout URLs are `https://checkout.chapa.co` or `https://*.chapa.co`.
 3. **Server-to-Server Verification Only:** Finalization (`GET/POST /api/verify-payment`) MUST query `https://api.chapa.co/v1/transaction/verify/:tx_ref` using server-side `CHAPA_SECRET_KEY`, confirm `tx_ref` equality, `currency === 'ETB'`, and `paidAmount >= expectedAmount`, and atomically transition `PENDING`/`FAILED` -> `PAID`.
-4. **No Sandbox Shortcuts in Production Edge:** Cloudflare Pages Functions (`functions/`) must return `503` if `CHAPA_SECRET_KEY` is missing; `POST /api/complete-sandbox-payment` exists only in local `server.ts`.
+4. **No Sandbox Shortcuts in Production:** Both Cloudflare Pages Functions (`functions/`) and Express (`server.ts` under `NODE_ENV=production`) return `503` if `CHAPA_SECRET_KEY` is missing; `POST /api/complete-sandbox-payment` and client-side sandbox key/simulation controls in `ChapaPaymentModal.tsx` and `src/utils/chapa.ts` operate strictly in non-production dev environments.
 5. **PII-Gated Receipts & Certificates:** Full payer phone/email/receipt details require either the transaction's matching `verify_token` or a verified Admin Firebase token. Public `/api/donation-certificate/:certificate_id` endpoints return only sanitized appreciation certificate details.
 
 ---
@@ -89,9 +89,9 @@ All production Chapa transactions MUST follow `cf-lib/payments.ts`:
 
 Before tagging a major release, onboarding live payments, or submitting an Android build to Google Play, reviewers must verify the following runtime/external items (which cannot be proven from static source files alone):
 
-1. **Chapa Live Mode:** Confirm `CHAPA_SECRET_KEY` in Cloudflare Pages production environment is a live key (`CHASECK-...`, not `CHASECK_TEST-...`) and that legacy client-only key paths (`src/utils/chapa.ts` fallback test key) are either unused or configured appropriately.
+1. **Chapa Live Mode:** Confirm `CHAPA_SECRET_KEY` in Cloudflare Pages production environment is a live key (`CHASECK-...`, not `CHASECK_TEST-...`) and that `VITE_CHAPA_PUBLIC_KEY` (if using `ChapaPaymentModal`) is configured cleanly for production builds.
 2. **Firebase Admin Custom Claims vs Fallback Allowlists:** Audit Firebase Auth users in project `halabafc` via `scripts/set-admin-claims.js` and verify `firestore.rules` currently deployed in Firebase Console matches `firestore.rules` in this repo (keeping `/clubInfo` and `/club` aligned and auditing whether email allowlists should remain alongside custom claims).
-3. **Android Persistent Keystore Secrets:** Confirm `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` are set in GitHub Repository Secrets so CI does not fall back to ephemeral signing certificates across APK upgrades.
+3. **Android Persistent Keystore Secrets:** Confirm `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` are set in GitHub Repository Secrets (release builds fail cleanly without them rather than using ephemeral certificates).
 4. **D1 & Token Hygiene:** Verify `PUBLIC_BASE_URL` matches `https://halabacitysc.com`, rotate `SALES_LOGIN_PASSWORD` / D1 `sales_accounts` passwords periodically via `/admin`, and confirm automated checks pass cleanly:
    - `npm run lint`
    - `npm run build`

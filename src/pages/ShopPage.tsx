@@ -7,7 +7,6 @@ import {
   Truck,
   ShieldCheck,
   Sparkles,
-  ArrowRight,
   PlusCircle,
 } from 'lucide-react';
 import { getLocalizedShopCategory } from '../utils/localization';

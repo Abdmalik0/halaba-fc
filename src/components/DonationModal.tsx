@@ -34,7 +34,6 @@ export const DonationModal: React.FC = () => {
 
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
   const [purpose, setPurpose] = useState<string>(t.purposeGeneral);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -97,7 +96,6 @@ export const DonationModal: React.FC = () => {
         type: 'DONATION',
         fullName: fullName.trim(),
         phone: phone.trim(),
-        email: email.trim() || undefined,
         cityOrRegion: 'Halaba',
         donationDetails: {
           purpose,
@@ -117,7 +115,6 @@ export const DonationModal: React.FC = () => {
         amount: resolvedAmount,
         fullName: fullName.trim(),
         phone: phone.trim(),
-        email: email.trim() || undefined,
         purpose,
       });
 
@@ -135,7 +132,7 @@ export const DonationModal: React.FC = () => {
         return;
       }
 
-      if (!data.isSandbox) {
+      if (!import.meta.env.DEV || !data.isSandbox) {
         throw new Error(
           language === 'am'
             ? 'የቻፓ የክፍያ መስኮት አድራሻ አልተገኘም።'
@@ -163,7 +160,7 @@ export const DonationModal: React.FC = () => {
   };
 
   const handleCompleteSandboxPayment = async () => {
-    if (!sandboxTx) return;
+    if (!import.meta.env.DEV || !sandboxTx) return;
     setIsSubmitting(true);
     setErrorMsg(null);
 

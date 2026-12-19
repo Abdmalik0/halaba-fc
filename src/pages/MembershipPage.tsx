@@ -21,7 +21,6 @@ import {
   UserPlus,
   CheckCircle2,
   ShieldCheck,
-  QrCode,
   Download,
   Loader2,
   Sparkles,
@@ -428,7 +427,7 @@ export const MembershipPage: React.FC = () => {
         return;
       }
 
-      if (data.isSandbox) {
+      if (import.meta.env.DEV && data.isSandbox) {
         setCurrentPaymentSession({
           tx_ref: resolvedTxRef,
           verify_token: data.verify_token,

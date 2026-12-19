@@ -28,7 +28,7 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
           updateSW(true);
         },
         onOfflineReady() {
-          console.log('HALABA City FC is cached and ready for offline stealth execution.');
+          console.log('HALABA City FC is cached and ready for offline use.');
         },
       });
     } catch (err) {

@@ -13,6 +13,7 @@ import {
   cleanString,
   detectTableSchema,
   fromDbBool,
+  isDevPreviewEnvironment,
   isValidId,
   normalizeLocalizedText,
   nowIso,
@@ -72,10 +73,13 @@ export interface DonationCertificateRow {
   created_at: string;
 }
 
-const ALLOWED_BASE_HOSTS: RegExp[] = [
+const PRODUCTION_BASE_HOSTS: RegExp[] = [
   /^(?:www\.)?halabacitysc\.com$/i,
   /^(?:[a-z0-9-]+\.)?halaba-fc\.pages\.dev$/i,
   /^halaba-fc\.pages\.dev$/i,
+];
+
+const DEV_PREVIEW_BASE_HOSTS: RegExp[] = [
   /^(?:localhost|127\.0\.0\.1)(?::\d{1,5})?$/i,
   /^ais-(?:dev|pre)-[a-z0-9-]+\.[a-z0-9-]+\.run\.app$/i,
   /^[a-z0-9-]+\.europe-west2\.run\.app$/i,
@@ -198,7 +202,12 @@ export function resolvePublicBaseUrl(request: Request, env?: CloudflareEnv): str
   try {
     const reqUrl = new URL(request.url);
     const host = reqUrl.host.trim();
-    if (ALLOWED_BASE_HOSTS.some((re) => re.test(host))) {
+    const isProdHost = PRODUCTION_BASE_HOSTS.some((re) => re.test(host));
+    const isDevHost =
+      isDevPreviewEnvironment(request, env) &&
+      DEV_PREVIEW_BASE_HOSTS.some((re) => re.test(host));
+
+    if (isProdHost || isDevHost) {
       const isLocal = /^(?:localhost|127\.0\.0\.1)(?::\d+)?$/i.test(host);
       const protocol = isLocal && reqUrl.protocol === 'http:' ? 'http:' : 'https:';
       return `${protocol}//${host}`;

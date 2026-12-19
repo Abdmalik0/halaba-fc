@@ -28,7 +28,6 @@ import {
 } from '../functions/api/standings/index';
 import {
   onRequestDelete as standingDelete,
-  onRequestGet as standingGet,
   onRequestPut as standingPut,
 } from '../functions/api/standings/[id]';
 import {
@@ -1050,7 +1049,7 @@ async function run() {
         assert.equal(merged[0].id, 'custom-friendly-2026');
 
         const apiMod = await viteServer.ssrLoadModule('/src/utils/api.ts');
-        const apiFetchJson = apiMod.apiFetchJson as <T>(path: string, init?: RequestInit) => Promise<any>;
+        const apiFetchJson = apiMod.apiFetchJson as (path: string, init?: RequestInit) => Promise<any>;
 
         const prevNavigator = globalThis.navigator;
         try {

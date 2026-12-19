@@ -41,8 +41,8 @@ The repository combines:
 ### Environment-Dependent / Partially Configured / Discrepancy Notes
 - **D1 `products` Table Missing in Live Schema:** Per `migrations/0001_public_club_tables.sql` and `functions/api/products/index.ts`, the live `halaba-fc-db` D1 database does not yet contain a `products` table. `/api/products` probes candidate tables (`products`, `shop_products`, `shop_items`, `merchandise`) and returns `{ configured: false, products: [] }`, intentionally falling back to Cloud Firestore `/products` (or `server.ts` in-memory seed data locally).
 - **Local `server.ts` vs Production Cloudflare Edge Parity:** `server.ts` uses **in-memory `Map` storage** for payment transactions, sales accounts/sessions/acks, and shop products instead of connecting to Cloudflare D1. `server.ts` also exposes `POST /api/complete-sandbox-payment` when `CHAPA_SECRET_KEY` is unconfigured; Cloudflare Pages Functions do **not** implement sandbox payment completion and return `503` if `CHAPA_SECRET_KEY` is absent.
-- **Stale Snapshot Manifest in Repository:** `.github/workflows/android.yml` builds and publishes signed release APKs named `HalabaCityFC-v1.0-release.apk`, but the checked-in `public/apk-manifest.json` snapshot in the workspace currently still references `HalabaCityFC-v1.0-debug.apk` (`2026-12-12T11:34:17Z`) and will update on the next release workflow execution.
-- **Persistent Android Keystore Configuration:** `.github/workflows/android.yml` supports persistent Google Play signing via GitHub Secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) and falls back to generating an ephemeral CI PKCS12 keystore when those secrets are not set. Keystore secret presence cannot be verified from the repository alone.
+- **Release Manifest Metadata (`public/apk-manifest.json`):** Updated to reference the signed `HalabaCityFC-v1.0-release.apk` GitHub Release URL with `signed: true`; `.github/workflows/android.yml` refreshes exact version, size, and timestamp metadata automatically on each CI release run.
+- **Persistent Android Keystore Enforcement:** `.github/workflows/android.yml` and `android/app/build.gradle` strictly require permanent GitHub Secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) for release APKs and Play Store AAB bundles and refuse ephemeral CI keystore generation.
 - **Missing Repo Infrastructure Configs:** Neither `wrangler.toml` nor `firebase.json` is present in the repository; Cloudflare Pages bindings (`DB`, `ASSETS`) and environment secrets are configured externally in the Cloudflare dashboard.
 - **Google Play Store Listing:** Android builds distribute via GitHub Releases / Cloudflare Pages static APK (`AppStoreInstallCard.tsx` + `/api/latest-apk`); Play Store publishing metadata is external to this repository.
 
@@ -53,9 +53,9 @@ The repository combines:
 | Layer | Technologies & Verified Versions |
 | :--- | :--- |
 | **Frontend UI** | React `18.3.1`, TypeScript `5.5.3`, Tailwind CSS `4.0.0` (`@tailwindcss/vite`), `lucide-react` `0.469.0` |
-| **Build & Bundling** | Vite `5.4.2`, `@vitejs/plugin-react` `4.3.1`, `@vitejs/plugin-legacy` `5.4.3`, `terser` `5.51.2`, `tsx` `4.23.15` |
+| **Build & Bundling** | Vite `5.4.2`, `@vitejs/plugin-react` `4.3.1`, `terser` `5.51.2`, `tsx` `4.23.15` |
 | **PWA & Offline** | `vite-plugin-pwa` `2.0.0` (Workbox `autoUpdate`), Browser `IndexedDB` (`src/utils/idb.ts`), `localStorage` |
-| **Media, QR & Export** | `qrcode.react` `4.2.0`, `html-to-image` `1.11.13`, `jspdf` `4.2.1`, `sharp` `0.35.5` (icon generation script) |
+| **Media, QR & Export** | `qrcode.react` `4.2.0`, `html-to-image` `1.11.13`, `sharp` `0.35.5` (icon generation script) |
 | **Edge Runtime (Prod)** | Cloudflare Pages & Cloudflare Pages Functions (`functions/`, `cf-lib/`), Cloudflare D1 SQLite (`DB` binding) |
 | **Local / Node Server** | Express `5.3.0`, `cors` `2.8.6` (`server.ts` hosting API parity + Vite middleware / static `dist/`) |
 | **Auth & Cloud NoSQL** | Firebase Web SDK `10.12.0` (Firebase Auth + Cloud Firestore), WebCrypto RS256 JWKS verifier |
@@ -411,9 +411,9 @@ The repository includes standalone Node/`tsx` verification suites (there is no `
    - Firestore Security Rules (`firestore.rules`) must be deployed to Firebase project `halabafc` separately (`firebase.json` is not stored in this repo).
 2. **GitHub Pages Static Mirror (Optional Manual Trigger):**
    - `.github/workflows/deploy.yml` (`workflow_dispatch`) builds `npx vite build` and deploys `./dist` to GitHub Pages.
-3. **Android Signed Release APK (`.github/workflows/android.yml`):**
+3. **Android Signed Release APK & Play Store AAB (`.github/workflows/android.yml`):**
    - Triggers on pushes to `main` (touching `src/**`, `public/**`, `android/**`, `capacitor.config.ts`, `package.json`, or the workflow itself), `v*.*.*` tags, or manual `workflow_dispatch`.
-   - Builds web assets, runs `npx cap sync android`, prepares keystore (persistent secret or ephemeral fallback), runs `./gradlew assembleRelease`, verifies signature (`apksigner` / `jarsigner`), publishes a GitHub Release (`HalabaCityFC-v1.0-release.apk`), and commits `public/apk-manifest.json` + APK back to `main` (`[skip ci]`).
+   - Builds web assets, runs `npx cap sync android`, validates permanent keystore secrets (`ANDROID_KEYSTORE_BASE64`, passwords, alias), resolves a monotonic `ANDROID_VERSION_CODE`, runs `./gradlew assembleRelease bundleRelease`, verifies both APK and AAB signatures (`apksigner` / `jarsigner`), publishes both to a GitHub Release (`HalabaCityFC-v1.0-release.apk` + `.aab`), and commits `public/apk-manifest.json` + release APK back to `main` (`[skip ci]`).
 4. **Capgo Self-Hosted OTA (`.github/workflows/ota-release.yml`):**
    - Triggers on `main` pushes (`src/**`, `public/**`) or `workflow_dispatch`, packages `dist/` into `public/ota/dist.zip`, increments `public/update-check.json`, and commits back to `main` for Cloudflare Pages hosting.
 5. **Firestore-to-D1 Sync Workflows:**

@@ -4,11 +4,9 @@ import { HalabaCrest } from './HalabaCrest';
 import {
   ShoppingBag,
   X,
-  ShieldCheck,
   CheckCircle2,
   AlertCircle,
   Truck,
-  RefreshCw,
   Sparkles
 } from 'lucide-react';
 import { getSafeCheckoutRedirectUrl } from '../utils/url';
@@ -27,10 +25,8 @@ export const JerseyCheckoutModal: React.FC = () => {
   const [quantity, setQuantity] = useState<number>(1);
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
   const [streetAddress, setStreetAddress] = useState('');
   const [city, setCity] = useState('Halaba Kulito');
-  const [subcityOrRegion, setSubcityOrRegion] = useState('');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -100,7 +96,6 @@ export const JerseyCheckoutModal: React.FC = () => {
         type: 'SHOP_ORDER',
         fullName: fullName.trim(),
         phone: phone.trim(),
-        email: email.trim() || undefined,
         cityOrRegion: city.trim(),
         shopOrderDetails: {
           itemId: checkoutItem.id,
@@ -109,7 +104,7 @@ export const JerseyCheckoutModal: React.FC = () => {
           size: selectedSize,
           streetAddress: streetAddress.trim(),
           city: city.trim(),
-          subcityOrRegion: subcityOrRegion.trim() || city.trim(),
+          subcityOrRegion: city.trim(),
         },
         title: `Halaba FC Shop: ${itemName}`,
         description: `Order for ${itemName} (Size: ${selectedSize}, Qty: ${quantity}) - ${totalAmount} ETB`,
@@ -125,14 +120,13 @@ export const JerseyCheckoutModal: React.FC = () => {
         amount: resolvedAmount,
         fullName: fullName.trim(),
         phone: phone.trim(),
-        email: email.trim() || undefined,
         itemId: checkoutItem.id,
         itemName,
         size: selectedSize,
         quantity,
         streetAddress: streetAddress.trim(),
         city: city.trim(),
-        subcityOrRegion: subcityOrRegion.trim() || city.trim(),
+        subcityOrRegion: city.trim(),
       });
 
       // If Chapa hosted checkout URL is returned, validate domain and redirect to Chapa
@@ -149,7 +143,7 @@ export const JerseyCheckoutModal: React.FC = () => {
         return;
       }
 
-      if (!data.isSandbox) {
+      if (!import.meta.env.DEV || !data.isSandbox) {
         throw new Error(
           language === 'am'
             ? 'የቻፓ የክፍያ መስኮት አድራሻ አልተገኘም።'
@@ -177,7 +171,7 @@ export const JerseyCheckoutModal: React.FC = () => {
   };
 
   const handleCompleteSandboxPayment = async () => {
-    if (!sandboxTx) return;
+    if (!import.meta.env.DEV || !sandboxTx) return;
     setIsSubmitting(true);
     setErrorMsg(null);
 
@@ -196,7 +190,7 @@ export const JerseyCheckoutModal: React.FC = () => {
         );
       }
 
-      const fullAddr = `${streetAddress.trim()}, ${subcityOrRegion ? subcityOrRegion.trim() + ', ' : ''}${city.trim()}`;
+      const fullAddr = `${streetAddress.trim()}, ${city.trim()}`;
       recordShopOrder({
         id: `ord-${sandboxTx.txRef}`,
         orderNumber: data.order.orderNumber,
@@ -210,7 +204,7 @@ export const JerseyCheckoutModal: React.FC = () => {
         phone: data.order.phone,
         streetAddress: streetAddress.trim(),
         city: city.trim(),
-        subcityOrRegion: subcityOrRegion.trim(),
+        subcityOrRegion: city.trim(),
         createdAt: new Date().toISOString(),
         status: 'PAID',
         tx_ref: sandboxTx.txRef,

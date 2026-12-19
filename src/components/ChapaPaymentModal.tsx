@@ -55,7 +55,6 @@ export const ChapaPaymentModal: React.FC<ChapaPaymentModalProps> = ({
   amount,
   tier,
   fullName,
-  phone,
   email,
   onPaymentVerified,
 }) => {
@@ -63,8 +62,6 @@ export const ChapaPaymentModal: React.FC<ChapaPaymentModalProps> = ({
   const [publicKey, setPublicKey] = useState<string>(() => getChapaPublicKey());
   const [isEditingKey, setIsEditingKey] = useState(false);
   const [tempKey, setTempKey] = useState(publicKey);
-  const [isSdkLoaded, setIsSdkLoaded] = useState(false);
-  const [isLoadingSdk, setIsLoadingSdk] = useState(true);
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -73,21 +70,18 @@ export const ChapaPaymentModal: React.FC<ChapaPaymentModalProps> = ({
   // Load Chapa Inline.js on modal open
   useEffect(() => {
     if (!isOpen) return;
-
-    setIsLoadingSdk(true);
-    loadChapaInlineScript().then((loaded) => {
-      setIsSdkLoaded(loaded);
-      setIsLoadingSdk(false);
-    });
+    void loadChapaInlineScript();
   }, [isOpen]);
 
   if (!isOpen) return null;
 
-  const liveKeyLocked = hasConfiguredLiveChapaKey();
-  const isSandboxMode = Boolean(isSandbox) || (!liveKeyLocked && isChapaTestKey(publicKey));
+  const isDevEnv = import.meta.env.DEV;
+  const liveKeyLocked = !isDevEnv || hasConfiguredLiveChapaKey();
+  const isSandboxMode =
+    isDevEnv && (Boolean(isSandbox) || (!liveKeyLocked && isChapaTestKey(publicKey)));
 
   const handleSaveCustomKey = () => {
-    if (liveKeyLocked) return;
+    if (!isDevEnv || liveKeyLocked) return;
     const cleanKey = tempKey.trim();
     if (cleanKey.startsWith('CHAPUBK') && cleanKey.length > 15) {
       setPublicKey(cleanKey);
@@ -130,7 +124,7 @@ export const ChapaPaymentModal: React.FC<ChapaPaymentModalProps> = ({
           description: `Halaba City FC Official Supporter Registration (${amount} ETB)`,
           onSuccess: async () => {
             try {
-              const verified = isSandbox
+              const verified = isSandboxMode
                 ? await completeSandboxBackendPayment(txRef, verifyToken, selectedMethod)
                 : await verifyBackendPayment(txRef, verifyToken);
 
@@ -195,7 +189,7 @@ export const ChapaPaymentModal: React.FC<ChapaPaymentModalProps> = ({
    * Local dev sandbox payment verification (strictly hits /api/complete-sandbox-payment; rejected if CHAPA_SECRET_KEY is configured)
    */
   const handleSimulateClientPay = async () => {
-    if (!isSandboxMode) return;
+    if (!isDevEnv || !isSandboxMode) return;
     setIsProcessing(true);
     setPaymentError(null);
 
@@ -312,48 +306,50 @@ export const ChapaPaymentModal: React.FC<ChapaPaymentModalProps> = ({
               </div>
             </div>
 
-            {/* Public Key Display / Config */}
-            <div className="p-3 rounded-xl bg-neutral-950/90 border border-neutral-800 text-xs space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-neutral-400 flex items-center gap-1.5 font-mono text-xxs uppercase font-bold">
-                  <Key className="w-3.5 h-3.5 text-amber-400" />
-                  <span>{language === 'am' ? 'የቻፓ ይፋዊ ቁልፍ' : 'Chapa Public Key'}</span>
-                </span>
-                {!liveKeyLocked && (
-                  <button
-                    type="button"
-                    onClick={() => setIsEditingKey(!isEditingKey)}
-                    className="text-xxs text-amber-400 hover:text-amber-300 font-bold uppercase underline cursor-pointer"
-                  >
-                    {isEditingKey ? (language === 'am' ? 'ሰርዝ' : 'Cancel') : (language === 'am' ? 'ቁልፍ ቀይር' : 'Change Key')}
-                  </button>
+            {/* Public Key Display / Config (key editing strictly dev-only) */}
+            {publicKey && (
+              <div className="p-3 rounded-xl bg-neutral-950/90 border border-neutral-800 text-xs space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-neutral-400 flex items-center gap-1.5 font-mono text-xxs uppercase font-bold">
+                    <Key className="w-3.5 h-3.5 text-amber-400" />
+                    <span>{language === 'am' ? 'የቻፓ ይፋዊ ቁልፍ' : 'Chapa Public Key'}</span>
+                  </span>
+                  {isDevEnv && !liveKeyLocked && (
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingKey(!isEditingKey)}
+                      className="text-xxs text-amber-400 hover:text-amber-300 font-bold uppercase underline cursor-pointer"
+                    >
+                      {isEditingKey ? (language === 'am' ? 'ሰርዝ' : 'Cancel') : (language === 'am' ? 'ቁልፍ ቀይር' : 'Change Key')}
+                    </button>
+                  )}
+                </div>
+
+                {isDevEnv && isEditingKey && !liveKeyLocked ? (
+                  <div className="space-y-2 pt-1">
+                    <input
+                      type="text"
+                      value={tempKey}
+                      onChange={(e) => setTempKey(e.target.value)}
+                      placeholder="CHAPUBK_TEST-xxxxxxxxxxxx"
+                      className="w-full px-3 py-1.5 bg-neutral-900 border border-neutral-700 rounded-lg text-xs font-mono text-white placeholder-neutral-500 focus:outline-none focus:border-amber-400"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSaveCustomKey}
+                      className="px-3 py-1 bg-amber-500 hover:bg-amber-400 text-black font-bold text-xxs uppercase rounded font-sports cursor-pointer"
+                    >
+                      {language === 'am' ? 'አስቀምጥ' : 'Save Key'}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between font-mono text-xxs text-neutral-400 truncate">
+                    <span className="truncate">{publicKey}</span>
+                    <span className="text-emerald-400 font-bold shrink-0 ml-2">{language === 'am' ? '✓ ነቅቷል' : '✓ Active'}</span>
+                  </div>
                 )}
               </div>
-
-              {isEditingKey && !liveKeyLocked ? (
-                <div className="space-y-2 pt-1">
-                  <input
-                    type="text"
-                    value={tempKey}
-                    onChange={(e) => setTempKey(e.target.value)}
-                    placeholder="CHAPUBK_TEST-xxxxxxxxxxxx"
-                    className="w-full px-3 py-1.5 bg-neutral-900 border border-neutral-700 rounded-lg text-xs font-mono text-white placeholder-neutral-500 focus:outline-none focus:border-amber-400"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleSaveCustomKey}
-                    className="px-3 py-1 bg-amber-500 hover:bg-amber-400 text-black font-bold text-xxs uppercase rounded font-sports cursor-pointer"
-                  >
-                    {language === 'am' ? 'አስቀምጥ' : 'Save Key'}
-                  </button>
-                </div>
-              ) : (
-                <div className="flex items-center justify-between font-mono text-xxs text-neutral-400 truncate">
-                  <span className="truncate">{publicKey}</span>
-                  <span className="text-emerald-400 font-bold shrink-0 ml-2">{language === 'am' ? '✓ ነቅቷል' : '✓ Active'}</span>
-                </div>
-              )}
-            </div>
+            )}
 
             {/* Supported Ethiopian Payment Providers */}
             <div>

@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Android APK & Play Store AAB
 
 on:
   push:
@@ -18,17 +18,22 @@ on:
     tags:
       - 'v*.*.*'
   workflow_dispatch:
+    inputs:
+      version_code_override:
+        description: 'Optional positive integer versionCode (auto-bumped if <= previous)'
+        required: false
+        type: string
 
 permissions:
   contents: write
 
 concurrency:
   group: "android-build"
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
-    name: Build Android APK
+    name: Build Signed Android APK & AAB
     runs-on: ubuntu-latest
 
     steps:
@@ -63,18 +68,55 @@ jobs:
       - name: Make Gradle executable
         run: chmod +x android/gradlew
 
-      - name: Resolve Version Metadata
+      - name: Resolve Monotonic Version Metadata
+        env:
+          VERSION_CODE_OFFSET: ${{ vars.ANDROID_VERSION_CODE_OFFSET || '0' }}
+          VERSION_CODE_OVERRIDE: ${{ github.event.inputs.version_code_override || '' }}
         run: |
+          if ! [[ "$VERSION_CODE_OFFSET" =~ ^[0-9]+$ ]]; then
+            echo "Error: ANDROID_VERSION_CODE_OFFSET must be a non-negative integer."
+            exit 1
+          fi
+
+          BASE_CODE=$((VERSION_CODE_OFFSET + ${{ github.run_number }}))
+          if [ -n "$VERSION_CODE_OVERRIDE" ]; then
+            if ! [[ "$VERSION_CODE_OVERRIDE" =~ ^[1-9][0-9]*$ ]]; then
+              echo "Error: version_code_override must be a positive integer."
+              exit 1
+            fi
+            CANDIDATE_CODE="$VERSION_CODE_OVERRIDE"
+          else
+            CANDIDATE_CODE="$BASE_CODE"
+          fi
+
+          PREV_CODE=$(node -e '
+            const fs = require("fs");
+            try {
+              const m = JSON.parse(fs.readFileSync("public/apk-manifest.json", "utf8"));
+              const vc = Number(m.versionCode || 0);
+              console.log(Number.isInteger(vc) && vc > 0 ? vc : 0);
+            } catch {
+              console.log(0);
+            }
+          ')
+
+          if [ "$CANDIDATE_CODE" -le "$PREV_CODE" ]; then
+            CANDIDATE_CODE=$((PREV_CODE + 1))
+            echo "Adjusted versionCode to ${CANDIDATE_CODE} to remain strictly greater than previous versionCode (${PREV_CODE})."
+          fi
+
           if [ "${{ github.ref_type }}" = "tag" ]; then
             VERSION_TAG="${{ github.ref_name }}"
           else
-            VERSION_TAG="v1.0.${{ github.run_number }}"
+            VERSION_TAG="v1.0.${CANDIDATE_CODE}"
           fi
-          echo "VERSION_TAG=${VERSION_TAG}" >> "$GITHUB_ENV"
-          echo "ANDROID_VERSION_CODE=${{ github.run_number }}" >> "$GITHUB_ENV"
-          echo "ANDROID_VERSION_NAME=${VERSION_TAG#v}" >> "$GITHUB_ENV"
 
-      - name: Prepare Android Release Signing
+          echo "VERSION_TAG=${VERSION_TAG}" >> "$GITHUB_ENV"
+          echo "ANDROID_VERSION_CODE=${CANDIDATE_CODE}" >> "$GITHUB_ENV"
+          echo "ANDROID_VERSION_NAME=${VERSION_TAG#v}" >> "$GITHUB_ENV"
+          echo "Resolved release version=${VERSION_TAG#v}, versionCode=${CANDIDATE_CODE}"
+
+      - name: Prepare Permanent Android Release Signing
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -84,55 +126,51 @@ jobs:
           KEYSTORE_PATH="/tmp/halaba-release.jks"
           rm -f "$KEYSTORE_PATH"
 
-          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS_VAL" ] && [ -n "$KEY_PASS" ]; then
-            printf '%s' "$KEYSTORE_B64" | base64 -d > "$KEYSTORE_PATH"
-            echo "ANDROID_KEYSTORE_FILE=${KEYSTORE_PATH}" >> "$GITHUB_ENV"
-            echo "ANDROID_KEYSTORE_PASSWORD=${KEYSTORE_PASS}" >> "$GITHUB_ENV"
-            echo "ANDROID_KEY_ALIAS=${KEY_ALIAS_VAL}" >> "$GITHUB_ENV"
-            echo "ANDROID_KEY_PASSWORD=${KEY_PASS}" >> "$GITHUB_ENV"
-            echo "USING_PERSISTENT_KEY=true" >> "$GITHUB_ENV"
-            echo "Using persistent release signing keystore from GitHub Secrets."
-          else
-            TEMP_PASS=$(openssl rand -hex 24)
-            echo "::add-mask::${TEMP_PASS}"
-            keytool -genkeypair -v \
-              -keystore "$KEYSTORE_PATH" \
-              -storetype PKCS12 \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -alias halaba-release \
-              -storepass "$TEMP_PASS" \
-              -keypass "$TEMP_PASS" \
-              -dname "CN=Halaba City FC, O=Halaba City FC, C=ET"
-            echo "ANDROID_KEYSTORE_FILE=${KEYSTORE_PATH}" >> "$GITHUB_ENV"
-            echo "ANDROID_KEYSTORE_PASSWORD=${TEMP_PASS}" >> "$GITHUB_ENV"
-            echo "ANDROID_KEY_ALIAS=halaba-release" >> "$GITHUB_ENV"
-            echo "ANDROID_KEY_PASSWORD=${TEMP_PASS}" >> "$GITHUB_ENV"
-            echo "USING_PERSISTENT_KEY=false" >> "$GITHUB_ENV"
-            {
-              echo "### Android Release Signing Notice"
-              echo "Built a signed release APK using an ephemeral CI keystore because persistent keystore secrets were not configured."
-              echo "To preserve the same signing certificate across upgrades (and for Google Play), set these GitHub Repository Secrets:"
-              echo "- \`ANDROID_KEYSTORE_BASE64\`"
-              echo "- \`ANDROID_KEYSTORE_PASSWORD\`"
-              echo "- \`ANDROID_KEY_ALIAS\`"
-              echo "- \`ANDROID_KEY_PASSWORD\`"
-            } >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASS" ] || [ -z "$KEY_ALIAS_VAL" ] || [ -z "$KEY_PASS" ]; then
+            echo "::error::Missing required Android release signing secrets."
+            echo "Configure these GitHub Repository Secrets before running release builds:"
+            echo "  - ANDROID_KEYSTORE_BASE64"
+            echo "  - ANDROID_KEYSTORE_PASSWORD"
+            echo "  - ANDROID_KEY_ALIAS"
+            echo "  - ANDROID_KEY_PASSWORD"
+            exit 1
           fi
 
-      - name: Build Signed Release APK
+          printf '%s' "$KEYSTORE_B64" | tr -d '\n\r ' | base64 -d > "$KEYSTORE_PATH"
+          if [ ! -s "$KEYSTORE_PATH" ]; then
+            echo "::error::Decoded release keystore file is empty."
+            exit 1
+          fi
+
+          keytool -list -keystore "$KEYSTORE_PATH" -storepass "$KEYSTORE_PASS" -alias "$KEY_ALIAS_VAL" >/dev/null
+
+          echo "ANDROID_KEYSTORE_FILE=${KEYSTORE_PATH}" >> "$GITHUB_ENV"
+          echo "ANDROID_KEYSTORE_PASSWORD=${KEYSTORE_PASS}" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_ALIAS=${KEY_ALIAS_VAL}" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_PASSWORD=${KEY_PASS}" >> "$GITHUB_ENV"
+          echo "Verified permanent release signing keystore."
+
+      - name: Build Signed Release APK & Play Store AAB
         run: |
           cd android
-          ./gradlew assembleRelease --no-daemon --stacktrace
+          ./gradlew assembleRelease bundleRelease --no-daemon --stacktrace
 
-      - name: Verify APK Signature
+      - name: Verify APK & AAB Signatures
+        env:
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
+          AAB_PATH="android/app/build/outputs/bundle/release/app-release.aab"
+
           if [ ! -f "$APK_PATH" ]; then
             echo "Signed release APK not found at $APK_PATH"
             exit 1
           fi
+          if [ ! -f "$AAB_PATH" ]; then
+            echo "Signed release AAB not found at $AAB_PATH"
+            exit 1
+          fi
+
           APKSIGNER=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n 1 || true)
           if [ -n "$APKSIGNER" ]; then
             "$APKSIGNER" verify --verbose "$APK_PATH"
@@ -140,16 +178,19 @@ jobs:
             jarsigner -verify -verbose -certs "$APK_PATH"
           fi
 
-      - name: Clean Up Temporary Keystore
+          jarsigner -verify -verbose -certs "$AAB_PATH"
+
+      - name: Clean Up Keystore File
         if: always()
         run: rm -f /tmp/halaba-release.jks
 
-      - name: Prepare APK & Release Metadata
+      - name: Prepare APK, AAB & Release Metadata
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p build-output
           cp android/app/build/outputs/apk/release/app-release.apk build-output/HalabaCityFC-v1.0-release.apk
+          cp android/app/build/outputs/bundle/release/app-release.aab build-output/HalabaCityFC-v1.0-release.aab
           cp build-output/HalabaCityFC-v1.0-release.apk public/HalabaCityFC-v1.0-release.apk
 
           SIZE_BYTES=$(stat -c '%s' build-output/HalabaCityFC-v1.0-release.apk)
@@ -164,11 +205,10 @@ jobs:
             DOWNLOAD_URL="https://halabacitysc.com/HalabaCityFC-v1.0-release.apk"
           fi
 
-          echo "GH_RELEASE_URL=${GH_RELEASE_URL}" >> "$GITHUB_ENV"
-
           cat <<EOF > public/apk-manifest.json
           {
             "version": "${VERSION_TAG}",
+            "versionCode": ${ANDROID_VERSION_CODE},
             "fileName": "HalabaCityFC-v1.0-release.apk",
             "downloadUrl": "${DOWNLOAD_URL}",
             "githubReleaseUrl": "${GH_RELEASE_URL}",
@@ -180,28 +220,36 @@ jobs:
           }
           EOF
 
-          ls -lh public/HalabaCityFC-v1.0-release.apk
+          ls -lh build-output/
           cat public/apk-manifest.json
 
-      - name: Publish GitHub Release with Latest Signed APK
+      - name: Publish GitHub Release with Signed APK & AAB
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if gh release view "${VERSION_TAG}" >/dev/null 2>&1; then
-            gh release upload "${VERSION_TAG}" build-output/HalabaCityFC-v1.0-release.apk --clobber
+            gh release upload "${VERSION_TAG}" build-output/HalabaCityFC-v1.0-release.apk build-output/HalabaCityFC-v1.0-release.aab --clobber
             gh release edit "${VERSION_TAG}" --latest --title "Halaba City FC Android ${VERSION_TAG}"
           else
-            gh release create "${VERSION_TAG}" build-output/HalabaCityFC-v1.0-release.apk \
+            gh release create "${VERSION_TAG}" build-output/HalabaCityFC-v1.0-release.apk build-output/HalabaCityFC-v1.0-release.aab \
               --title "Halaba City FC Android ${VERSION_TAG}" \
-              --notes "Automated signed Android release APK (${VERSION_TAG}) from commit ${GITHUB_SHA::7}." \
+              --notes "Automated signed Android release APK & Play Store AAB (${VERSION_TAG}, versionCode ${ANDROID_VERSION_CODE}) from commit ${GITHUB_SHA::7}." \
               --latest
           fi
 
-      - name: Upload APK Artifact (Actions History)
+      - name: Upload APK Artifact (Website / Direct Install)
         uses: actions/upload-artifact@v4
         with:
           name: HalabaCityFC-Android-APK
           path: build-output/HalabaCityFC-v1.0-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Play Store AAB Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HalabaCityFC-PlayStore-AAB
+          path: build-output/HalabaCityFC-v1.0-release.aab
           if-no-files-found: error
           retention-days: 30
 
@@ -221,6 +269,6 @@ jobs:
           cp /tmp/apk-manifest.json public/apk-manifest.json
 
           git add public/HalabaCityFC-v1.0-release.apk public/apk-manifest.json
-          git commit -m "chore(android): publish latest signed APK ${VERSION_TAG} [skip ci]" || echo "No changes to commit"
+          git commit -m "chore(android): publish latest signed APK & AAB ${VERSION_TAG} [skip ci]" || echo "No changes to commit"
           git pull --rebase origin main
           git push origin HEAD:refs/heads/main

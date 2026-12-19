@@ -1,0 +1,312 @@
+{
+  "files": {
+    "_headers": {
+      "sha256": "92dd7e8fe00c15a3efaff9639e805317c1cc57b843007fb1a9c775b366701f64",
+      "size": 2713
+    },
+    "apk-manifest.json": {
+      "sha256": "ea8563462bf86438388f3858b90e49eb43afc4d5fe1c4488271ede5cae23b961",
+      "size": 463
+    },
+    "apple-touch-icon.png": {
+      "sha256": "8fd7de09769c8516f00a24e518206e5914a857cf054383260ded8aca01da94e8",
+      "size": 59598
+    },
+    "assets/AboutPage-BDRim3px.js": {
+      "sha256": "90cb08d109e91d9872a2ae0025d411d8474460c40ca25abeb4107b8a62c71ad5",
+      "size": 33930
+    },
+    "assets/AdminPage-vthuKhCq.js": {
+      "sha256": "b731c1be5dee4e80593e14195aac00166a62ac5fd8f4d22fa5b9ea80e5bccd49",
+      "size": 269340
+    },
+    "assets/ArticleModal-BpB7XkQ8.js": {
+      "sha256": "4caab9eafaa372637bb43400b066ed4e2edc8d337dfb48f652f2e2e25bd1cd3d",
+      "size": 6787
+    },
+    "assets/CertificateVerifyPage-CpLnkVhK.js": {
+      "sha256": "1755aa817c15398f3ad0713e9976a19f3c4a72019734652e3edfb1d3c2ad2c04",
+      "size": 14814
+    },
+    "assets/ClubDossierModal-wlsWahmX.js": {
+      "sha256": "b2cefff6d33605c22c2f3b355ebcfd11748f0c888efc16fba95db802b30033d7",
+      "size": 18588
+    },
+    "assets/ContactPage-CECXW5mD.js": {
+      "sha256": "77355ee3a39903f98cc4035b36bf4aada4fb8b4bb2a636573d8072d7e525fb2c",
+      "size": 18680
+    },
+    "assets/DonationCertificate-DU0MC9JE.js": {
+      "sha256": "b3e875a40411e542e8419ceaf71c4986548ffad491e5442341feeadd29c5ab28",
+      "size": 24382
+    },
+    "assets/DonationModal-DCJXVCl6.js": {
+      "sha256": "f428d8af70e955f82f01b629eadf2605089cae93c98777171510d21d04e1543c",
+      "size": 21722
+    },
+    "assets/FixturesPage-BxwC5Ibe.js": {
+      "sha256": "ebb1fa134df69b011863f4cd0ff21e483a825f2e5ba0b7dcaacb737bc78b83fe",
+      "size": 15892
+    },
+    "assets/JerseyCheckoutModal-BsAaswTu.js": {
+      "sha256": "8294da6217cdc35028e0733ae0d368793f9d1b73b89d41da08e94d37285241c6",
+      "size": 25073
+    },
+    "assets/MatchDetailsModal-CuikLdIR.js": {
+      "sha256": "d3bbd3d4a3d84553f7e97a67400b6b78cfd1bdae520edcc906c10bf89ded883a",
+      "size": 14588
+    },
+    "assets/MembershipPage-XB-tPyuc.js": {
+      "sha256": "c36b9749617798f6efe2a8dba8c6172e97bc105bc73f85274d80a647eba5004c",
+      "size": 98892
+    },
+    "assets/NewsPage-Cw4MDNGy.js": {
+      "sha256": "0dcfc03d7d631168a2e9757a0e4b6ba6c87e2f8e3654ab9d2234170acdab8307",
+      "size": 11437
+    },
+    "assets/PaymentReturnModal-DyuTUO56.js": {
+      "sha256": "10180e2b142c76a27b5ccf98a1e31c2dd3b9d34d34c97970862ce76ce5957280",
+      "size": 15595
+    },
+    "assets/SalesPage-DTGc3sJz.js": {
+      "sha256": "4ec507f88b51843ebc306bf9900ede0470060eada81006e4329f307806f567ce",
+      "size": 78227
+    },
+    "assets/ShopPage-BXa4rtwA.js": {
+      "sha256": "b3bec27b943ac3c73dc7685b6791f5804a1984c49404cea0d9ad9e390504ce10",
+      "size": 19153
+    },
+    "assets/StandingsPage-D4_cTJd4.js": {
+      "sha256": "2130c6a31ebe61281d18e9759882d560365905f5171622908e32283aeea5efa0",
+      "size": 16892
+    },
+    "assets/aistudio/Halaba_stadium_7099f5cf.jpeg": {
+      "sha256": "7099f5cfc2a4c86239f6a029ba40dd9b93953865f8005d5ea81a660392c2f25e",
+      "size": 919188
+    },
+    "assets/aistudio/photo_2026-10-28_11.47.50_335eef24.jpeg": {
+      "sha256": "335eef241c88c809ed0efdc9921e080537534a547d0248c66e87713ec51c816a",
+      "size": 68454
+    },
+    "assets/fileUpload-Lebjt--V.js": {
+      "sha256": "6cfa8d5984071559ecb3969f8093b77662816d64327b781d2312dbc692bcf5d1",
+      "size": 2412
+    },
+    "assets/firebase-2ARcBPSI.js": {
+      "sha256": "e6bcadc0be21a3e74d6f07106b12102a8c45fdb7d37c9b32e39c04709abcafa6",
+      "size": 1469
+    },
+    "assets/firestore_news_news-1792836094704-DqoLpuWr.webp": {
+      "sha256": "a5ef9a822aea595e2b07584c3a3658244ca9cac11834ea7da94801e3162e58ec",
+      "size": 59886
+    },
+    "assets/firestore_news_news-1793035517021-B9SwB7x2.webp": {
+      "sha256": "571c86b5f9fa9ef8c243e2d29096a623194a8a268b27590d699ca41f30a55ad4",
+      "size": 47090
+    },
+    "assets/firestore_news_news-1793126013273-DJHYPqOI.webp": {
+      "sha256": "c09bc05ccc9277ca6551087bc17da4b40f7632c5f00b54d05ad91e7baa5620bc",
+      "size": 59666
+    },
+    "assets/firestore_news_sxRTmExguBl4NTz4RYjR-C0X9-flT.webp": {
+      "sha256": "64c43383baee3cd91910064502e49ed9c1a299303cc3a4610c6e6c961c7d4801",
+      "size": 16122
+    },
+    "assets/firestore_prod_jersey-away-2026-D3NDNKHC.webp": {
+      "sha256": "3fe0aaeff09f0a4f63a5f4709503f69eb2dba2d471887e130a579d6aa19910fc",
+      "size": 51958
+    },
+    "assets/firestore_prod_jersey-home-2026-DELrlW1Q.webp": {
+      "sha256": "a62dfcec087ff2a9880814e24bbef617c26651d82e790d4f9b5c32dfecb218c6",
+      "size": 32008
+    },
+    "assets/firestore_prod_jersey-third-2026-C5Bxj1jC.webp": {
+      "sha256": "c297786a40dda1a33e99af80f5295a50d4b4162b880a46b5c102752d7462c326",
+      "size": 17322
+    },
+    "assets/halaba-crest-260-DdaSCiJ_.webp": {
+      "sha256": "5d73b560f37b8994764e62f0c92aa20c15c82b3228064878cd908e6adc485a0a",
+      "size": 25172
+    },
+    "assets/halaba_academy_training_1792218005519-DHEtxJy0.webp": {
+      "sha256": "954c594333e8292cb958f524f166237a37202759d1e04788bb09303cee1eb1c1",
+      "size": 102398
+    },
+    "assets/halaba_away_jersey_1792356797886-CuAyXANL.webp": {
+      "sha256": "caa25258dc7254adcc72bab6b25ac6438bd40ecbe75b99e3891d01722e40c906",
+      "size": 53206
+    },
+    "assets/halaba_home_jersey_1792356797619-DTn3NB0B.webp": {
+      "sha256": "8b8174dbf9f8afd446695efc690b88849749a8ab7310e3910b666d090da60871",
+      "size": 68456
+    },
+    "assets/halaba_match_action_1792217992379-CPvp1jH_.webp": {
+      "sha256": "d113ca687ff3bbe2ded78ca85d081c8c3527620b177aebb6bfb6dee48a3ebddd",
+      "size": 89224
+    },
+    "assets/halaba_news_bahirdar_win-N4bSyrD-.webp": {
+      "sha256": "d8d0abf697cdaf84da476f211888008d4fb16c6ca4dc27e759e940643a8fdeed",
+      "size": 31728
+    },
+    "assets/halaba_news_crowd_celebration-x1fu2lHO.webp": {
+      "sha256": "d0907309d8bd1832f9f8ebfc17659f90b3b1b87745e383bad6037e7277ef5777",
+      "size": 84538
+    },
+    "assets/halaba_news_fasil_draw-Dk2DSUwK.webp": {
+      "sha256": "516468d5d0d9d395dd6dfd1ad5b84e91cb51ffce720068609eef779cd2bb2532",
+      "size": 62070
+    },
+    "assets/halaba_news_match_poster-Ce_mgsuJ.webp": {
+      "sha256": "7b9e4d6d8784fde623465d57b0995455bed1522b7ff6c38560a141ed1eb561bf",
+      "size": 58258
+    },
+    "assets/halaba_squad_lineup_1792272200487-Ugq_7-V1.webp": {
+      "sha256": "816f68835fa1d17424354c4b5117bb983a6d9f70ed3c1fe5a5767398ed75fa48",
+      "size": 88148
+    },
+    "assets/index-B5pYordH.js": {
+      "sha256": "c4b8453ba627786de5a898c4ad25e775e2dcae30f89346e90ea2203fd655c396",
+      "size": 13006
+    },
+    "assets/index-BX-IBXZ6.js": {
+      "sha256": "0633723b58fe585ff37e877df0ac53220b7876d03f0f168b1029b7f7d5122dd2",
+      "size": 417731
+    },
+    "assets/index-DvZ4mLwr.css": {
+      "sha256": "37dfc47641e328eb67aefcfa5a8c17c89366544ddcd9702b7b0e792382d79801",
+      "size": 123468
+    },
+    "assets/vendor-capacitor-lj8Itcas.js": {
+      "sha256": "f314c880cd8704136bac1a514feeb66a895bf41068d6c98b89dfd304ab283265",
+      "size": 18929
+    },
+    "assets/vendor-firebase-CB4ubk0D.js": {
+      "sha256": "f993c2fa409198c1572c837d22ae24430a7224ada1563248b406cdff45cd6eb4",
+      "size": 665664
+    },
+    "assets/vendor-react-DHZNcVug.js": {
+      "sha256": "617ca54e7561d8a3739799c274c68c00aa964253add3262c5367e78a67a2dcf3",
+      "size": 379775
+    },
+    "cordova.js": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0
+    },
+    "cordova_plugins.js": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0
+    },
+    "data/club-static.json": {
+      "sha256": "4fe97cb03e05c14478349f951f739b859213ad294ae5817ed3e75a5b55a313ba",
+      "size": 11728
+    },
+    "favicon-96x96.png": {
+      "sha256": "d2698e4a8e7416fe17910aca43c393d5d24d51b9e24d4b848a6e7800b9ce82ae",
+      "size": 20115
+    },
+    "favicon.ico": {
+      "sha256": "06a8440be3300e4306f24e1e395c5639c12fdddfd688903b8c3c0efef1d57482",
+      "size": 9778
+    },
+    "favicon.png": {
+      "sha256": "574774123957954a60ff211e03e65c351b6754e024cc2b695a5fe0082ce4f8aa",
+      "size": 5904
+    },
+    "halaba-city-fc-logo.png": {
+      "sha256": "af089593fab0a4196391d7012daf5833780a6a136d32d6aff8bbbe882202205c",
+      "size": 1639377
+    },
+    "icon.svg": {
+      "sha256": "9b5a5193072ed0b69c3104208552f912ed65e00e095bd8ce1c4103c0a9cebdc9",
+      "size": 5615
+    },
+    "images/halaba-city-fc-logo.png": {
+      "sha256": "d28255bb605a64103f8a701d55236deac8b9630f61554b73d354bfac644e4948",
+      "size": 191380
+    },
+    "images/halaba-city-fc-logo.webp": {
+      "sha256": "1e8fb57611c3a81405503754c8f9f8a94c28d8a65977edb580f60b2830133183",
+      "size": 163870
+    },
+    "images/halaba-crest-260.webp": {
+      "sha256": "5d73b560f37b8994764e62f0c92aa20c15c82b3228064878cd908e6adc485a0a",
+      "size": 25172
+    },
+    "images/halaba-stadium-real-mobile.webp": {
+      "sha256": "4038d4fc3b98805fdee22784587ca819216dce00b50dd6f7442c130b321c3f54",
+      "size": 115550
+    },
+    "images/halaba-stadium-real.jpg": {
+      "sha256": "7a5ca696828895cd1774c3636053044613cb73fdbc4a093870adf6647026e813",
+      "size": 833558
+    },
+    "images/halaba-stadium-real.webp": {
+      "sha256": "54f40b97efa349eb9926da4ea0a5aedc9fd2fd4893ffde3d2293604f766f940d",
+      "size": 206586
+    },
+    "images/halaba_stadium_hero.jpg": {
+      "sha256": "7a5ca696828895cd1774c3636053044613cb73fdbc4a093870adf6647026e813",
+      "size": 833558
+    },
+    "images/halaba_stadium_hero.webp": {
+      "sha256": "54f40b97efa349eb9926da4ea0a5aedc9fd2fd4893ffde3d2293604f766f940d",
+      "size": 206586
+    },
+    "images/halaba_stadium_hero_mobile.webp": {
+      "sha256": "4038d4fc3b98805fdee22784587ca819216dce00b50dd6f7442c130b321c3f54",
+      "size": 115550
+    },
+    "index.html": {
+      "sha256": "76116ecdd8f206fc31c2c103c270cd4eeb6a83cd29670abc399d0dd7110eb55a",
+      "size": 15862
+    },
+    "manifest.json": {
+      "sha256": "65ed9bc2115ef770beb975dbc7b38cddfd460c887f3ca120a377e14ab57aaf1c",
+      "size": 1115
+    },
+    "manifest.webmanifest": {
+      "sha256": "f0cfff4e3869a37a8020cf9e2a26969aa86d3918ce1710c4715b399247db4ff1",
+      "size": 863
+    },
+    "offline.html": {
+      "sha256": "9492b1746ae7e57ea8d17f60cf2f8b1714241cc6b2be253ee7b4349fb42ce783",
+      "size": 4750
+    },
+    "ota/dist.zip": {
+      "sha256": "5fd2a792f5926fca8e40426bbe3cdd5ca87807673b52412964ed41880c30a800",
+      "size": 9074530
+    },
+    "pwa-192x192.png": {
+      "sha256": "ca392930edcb32f0d103411030d2c055d3daf7815f819b36ab861c89555b36b0",
+      "size": 66695
+    },
+    "pwa-512x512.png": {
+      "sha256": "8cebb0396478f7d1627e641e369a10dba52e0d4ab58858bdf0d5851abd571ccc",
+      "size": 377565
+    },
+    "pwa-maskable-512x512.png": {
+      "sha256": "fc96329653c5bdcf64d0b2bef776934a40e21cb5b7a2cfb8d581e064b6fe1c38",
+      "size": 70026
+    },
+    "robots.txt": {
+      "sha256": "dab329972f6cc85935516e176863c4008e68c801358298f6c1fb759c4affe9fc",
+      "size": 526
+    },
+    "sitemap.xml": {
+      "sha256": "93e3b2a4f1e2a364caa4703aba2b37c51fa8b43fef0139a5d6223923c505037d",
+      "size": 1711
+    },
+    "sw.js": {
+      "sha256": "8a02735be3ba3513643d321412812a6e3b22cc2b846bd12ac0d1640d0d4773f5",
+      "size": 8048
+    },
+    "update-check.json": {
+      "sha256": "5a0dac864c021ceb513306666f14254299d47be2a82c1716a1f278d5e196f458",
+      "size": 76
+    },
+    "workbox-53feb3a3.js": {
+      "sha256": "6e9258bdfa7c36d43d069aa766427cf1b7eefa4d6518fcac35b2363e9b57900c",
+      "size": 187423
+    }
+  }
+}

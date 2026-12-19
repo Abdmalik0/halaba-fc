@@ -10,7 +10,7 @@ This document defines mandatory engineering, security, architectural, and verifi
 - **Club Nickname:** **Berberewochu**
 - **Location & Competition:** Halaba Kulito, Central Ethiopia Region — Ethiopian Premier League (`Halaba International Stadium`)
 - **Supported Languages:** English (`en`), Amharic (`am`), and Afaan Oromo (`om`). Any user-facing copy change must preserve or update translations consistently across `src/translations/index.ts` and `src/utils/localization.ts`.
-- **Branding & Identity Assets:** Official club crest assets (`public/halaba-city-fc-logo.png`, `public/images/halaba-crest-260.webp`, `src/components/HalabaCrest.tsx`, `src/assets/images/halabaLogoBase64.ts`, and related `src/assets/images/` assets), red/emerald/amber visual identity, and club history must be preserved verbatim unless explicitly instructed by the project owner.
+- **Branding & Identity Assets:** Official club crest assets (`public/halaba-city-fc-logo.png`, `public/images/halaba-crest-260.webp`, `src/components/HalabaCrest.tsx`, and related `src/assets/images/` assets), red/emerald/amber visual identity, and club history must be preserved verbatim unless explicitly instructed by the project owner.
 
 ---
 

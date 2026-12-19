@@ -166,22 +166,34 @@ async function fetchManifestApk(
     const rawDownloadUrl =
       typeof manifest?.downloadUrl === 'string' && manifest.downloadUrl.trim()
         ? manifest.downloadUrl.trim()
-        : `/${rawFileName}`;
-    const resolvedDownloadUrl = rawDownloadUrl.startsWith('http')
-      ? rawDownloadUrl
-      : new URL(
-          rawDownloadUrl.startsWith('/') ? rawDownloadUrl : `/${rawDownloadUrl}`,
-          origin
-        ).toString();
+        : '';
+
+    if (
+      rawFileName.toLowerCase().includes('debug') ||
+      rawDownloadUrl.toLowerCase().includes('debug')
+    ) {
+      return null;
+    }
+
+    const resolvedDownloadUrl = rawDownloadUrl
+      ? rawDownloadUrl.startsWith('http')
+        ? rawDownloadUrl
+        : new URL(
+            rawDownloadUrl.startsWith('/') ? rawDownloadUrl : `/${rawDownloadUrl}`,
+            origin
+          ).toString()
+      : new URL(`/${rawFileName}`, origin).toString();
 
     const sizeBytes =
       typeof manifest?.sizeBytes === 'number' && manifest.sizeBytes > 0
         ? manifest.sizeBytes
-        : 4254016;
+        : 0;
     const sizeFormatted =
       typeof manifest?.sizeFormatted === 'string' && manifest.sizeFormatted.trim()
         ? manifest.sizeFormatted.trim()
-        : formatSize(sizeBytes);
+        : sizeBytes > 0
+        ? formatSize(sizeBytes)
+        : 'Release APK';
 
     return {
       downloadUrl: resolvedDownloadUrl,
@@ -189,13 +201,13 @@ async function fetchManifestApk(
       version:
         typeof manifest?.version === 'string' && manifest.version.trim()
           ? manifest.version.trim()
-          : 'v1.0.32',
+          : 'latest',
       sizeBytes,
       sizeFormatted,
       publishedAt:
         typeof manifest?.publishedAt === 'string' && manifest.publishedAt.trim()
           ? manifest.publishedAt.trim()
-          : '2026-11-28T09:15:00Z',
+          : new Date(0).toISOString(),
       source: 'github-actions-manifest',
       cachedAt: Date.now(),
     };
@@ -207,7 +219,7 @@ async function fetchManifestApk(
 
 async function serveApkDownload(
   apk: ApkInfo,
-  origin: string,
+  repo: string,
   githubToken?: string
 ): Promise<Response> {
   if (apk.githubAssetApiUrl && githubToken) {
@@ -241,7 +253,7 @@ async function serveApkDownload(
     } catch (err: any) {
       console.warn('[LatestAPK] Failed streaming private GitHub APK asset:', err?.message || err);
     }
-    return Response.redirect(new URL('/HalabaCityFC-v1.0-release.apk', origin).toString(), 302);
+    return Response.redirect(`https://github.com/${repo}/releases/latest`, 302);
   }
 
   return Response.redirect(apk.downloadUrl, 302);
@@ -268,12 +280,12 @@ export async function onRequestGet(context: {
   };
 
   const defaultApk: ApkInfo = {
-    downloadUrl: new URL('/HalabaCityFC-v1.0-release.apk', url.origin).toString(),
+    downloadUrl: `https://github.com/${repo}/releases/latest/download/HalabaCityFC-v1.0-release.apk`,
     fileName: 'HalabaCityFC-v1.0-release.apk',
-    version: 'v1.0.32',
-    sizeBytes: 4254016,
-    sizeFormatted: '4.1 MB',
-    publishedAt: '2026-11-28T09:15:00Z',
+    version: 'latest',
+    sizeBytes: 0,
+    sizeFormatted: 'Release APK',
+    publishedAt: new Date(0).toISOString(),
     source: 'fallback',
     cachedAt: now,
   };
@@ -285,7 +297,7 @@ export async function onRequestGet(context: {
     now - cachedApkInfo.cachedAt < CACHE_TTL_MS
   ) {
     if (shouldDownload) {
-      return serveApkDownload(cachedApkInfo, url.origin, githubToken);
+      return serveApkDownload(cachedApkInfo, repo, githubToken);
     }
     return new Response(
       JSON.stringify(buildPublicApkPayload(cachedApkInfo, { fromCache: true })),
@@ -314,7 +326,7 @@ export async function onRequestGet(context: {
   cachedRepoKey = cacheKey;
 
   if (shouldDownload) {
-    return serveApkDownload(resolvedApk, url.origin, githubToken);
+    return serveApkDownload(resolvedApk, repo, githubToken);
   }
 
   return new Response(JSON.stringify(buildPublicApkPayload(resolvedApk)), {

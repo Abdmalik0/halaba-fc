@@ -51,7 +51,7 @@ export const hasConfiguredLiveChapaKey = (): boolean => {
   return envKey.startsWith('CHAPUBK') && !isChapaTestKey(envKey);
 };
 
-// Get the configured Chapa Public Key (live build env takes strict precedence over localStorage)
+// Get the configured Chapa Public Key (live build env takes strict precedence; custom/test keys are dev-only)
 export const getChapaPublicKey = (): string => {
   const envKey = typeof import.meta.env.VITE_CHAPA_PUBLIC_KEY === 'string'
     ? import.meta.env.VITE_CHAPA_PUBLIC_KEY.trim()
@@ -61,17 +61,24 @@ export const getChapaPublicKey = (): string => {
     return envKey;
   }
 
-  const customKey = localStorage.getItem('halaba_chapa_public_key');
-  if (customKey && customKey.trim().startsWith('CHAPUBK')) {
-    return customKey.trim();
+  if (import.meta.env.DEV) {
+    try {
+      const customKey = localStorage.getItem('halaba_chapa_public_key');
+      if (customKey && customKey.trim().startsWith('CHAPUBK')) {
+        return customKey.trim();
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+
+    if (envKey.startsWith('CHAPUBK')) {
+      return envKey;
+    }
+
+    return 'CHAPUBK_TEST-ocwF4q8h66W4Jksg3x86Rk5FqTq8gA0o';
   }
 
-  if (envKey.startsWith('CHAPUBK')) {
-    return envKey;
-  }
-
-  // Fallback public test key for Chapa sandbox
-  return 'CHAPUBK_TEST-ocwF4q8h66W4Jksg3x86Rk5FqTq8gA0o';
+  return envKey.startsWith('CHAPUBK') ? envKey : '';
 };
 
 // Ensure Chapa inline.js script is loaded in DOM

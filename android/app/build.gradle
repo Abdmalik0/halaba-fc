@@ -1,8 +1,30 @@
 apply plugin: 'com.android.application'
 
-def releaseStoreFilePath = System.getenv("ANDROID_KEYSTORE_FILE")
-def hasReleaseSigning = releaseStoreFilePath != null && !releaseStoreFilePath.trim().isEmpty() && file(releaseStoreFilePath).exists()
-def resolvedVersionCode = (System.getenv("ANDROID_VERSION_CODE") ?: "1").isInteger() ? (System.getenv("ANDROID_VERSION_CODE") ?: "1").toInteger() : 1
+def isReleaseBuildRequested = gradle.startParameter.taskNames.any { it.toLowerCase().contains("release") }
+
+def releaseStoreFilePath = (System.getenv("ANDROID_KEYSTORE_FILE") ?: "").trim()
+def releaseStorePass = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: ""
+def releaseKeyAlias = (System.getenv("ANDROID_KEY_ALIAS") ?: "").trim()
+def releaseKeyPass = System.getenv("ANDROID_KEY_PASSWORD") ?: ""
+def hasReleaseSigning = !releaseStoreFilePath.isEmpty() &&
+    !releaseStorePass.isEmpty() &&
+    !releaseKeyAlias.isEmpty() &&
+    !releaseKeyPass.isEmpty() &&
+    file(releaseStoreFilePath).exists()
+
+if (isReleaseBuildRequested && !hasReleaseSigning) {
+    throw new GradleException(
+        "Release builds require permanent signing credentials (ANDROID_KEYSTORE_FILE, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD). Ephemeral or unsigned release builds are not permitted."
+    )
+}
+
+def rawVersionCode = (System.getenv("ANDROID_VERSION_CODE") ?: "").trim()
+if (isReleaseBuildRequested && (!rawVersionCode.isInteger() || rawVersionCode.toInteger() <= 0)) {
+    throw new GradleException(
+        "Release builds require a positive integer ANDROID_VERSION_CODE that increases monotonically across releases."
+    )
+}
+def resolvedVersionCode = (rawVersionCode.isInteger() && rawVersionCode.toInteger() > 0) ? rawVersionCode.toInteger() : 1
 def resolvedVersionName = (System.getenv("ANDROID_VERSION_NAME") ?: "").trim() ? System.getenv("ANDROID_VERSION_NAME").trim() : "1.0"
 
 android {
@@ -25,9 +47,9 @@ android {
         if (hasReleaseSigning) {
             release {
                 storeFile file(releaseStoreFilePath)
-                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                keyAlias System.getenv("ANDROID_KEY_ALIAS")
-                keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                storePassword releaseStorePass
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPass
             }
         }
     }

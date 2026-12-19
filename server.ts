@@ -258,22 +258,39 @@ function safeTokenMatch(provided: unknown, expected: string): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
-const ALLOWED_CORS_ORIGIN_PATTERNS: RegExp[] = [
+const PRODUCTION_CORS_ORIGIN_PATTERNS: RegExp[] = [
   /^https:\/\/(www\.)?halabacitysc\.com$/i,
   /^https:\/\/([a-z0-9-]+\.)?halaba-fc\.pages\.dev$/i,
   /^https:\/\/halaba-fc\.pages\.dev$/i,
   /^https:\/\/abdmalik0\.github\.io$/i,
-  /^https?:\/\/localhost(:\d+)?$/i,
-  /^https?:\/\/127\.0\.0\.1(:\d+)?$/i,
   /^capacitor:\/\/localhost$/i,
   /^ionic:\/\/localhost$/i,
+];
+
+const DEV_CORS_ORIGIN_PATTERNS: RegExp[] = [
+  /^https?:\/\/localhost(:\d+)?$/i,
+  /^https?:\/\/127\.0\.0\.1(:\d+)?$/i,
   /^https:\/\/[a-z0-9-]+\.europe-west2\.run\.app$/i,
   /^https:\/\/ais-(?:dev|pre)-[a-z0-9-]+\.[a-z0-9-]+\.run\.app$/i,
 ];
 
+function isExpressProductionEnv(): boolean {
+  return process.env.NODE_ENV === 'production';
+}
+
+function allowExpressDevOrigins(): boolean {
+  return !isExpressProductionEnv() || process.env.ALLOW_DEV_ORIGINS === 'true';
+}
+
 function isAllowedCorsOrigin(origin?: string): boolean {
   if (!origin) return true;
-  return ALLOWED_CORS_ORIGIN_PATTERNS.some((pattern) => pattern.test(origin));
+  if (PRODUCTION_CORS_ORIGIN_PATTERNS.some((pattern) => pattern.test(origin))) {
+    return true;
+  }
+  if (allowExpressDevOrigins() && DEV_CORS_ORIGIN_PATTERNS.some((pattern) => pattern.test(origin))) {
+    return true;
+  }
+  return false;
 }
 
 function resolveSafeCallbackBaseUrl(req: Request, port: number): string {
@@ -283,14 +300,17 @@ function resolveSafeCallbackBaseUrl(req: Request, port: number): string {
   }
 
   const rawHost = String(req.get('host') || '').trim();
-  const isAllowedHost =
-    /^(?:localhost|127\.0\.0\.1)(?::\d{1,5})?$/i.test(rawHost) ||
+  const isProdHost =
     /^(?:www\.)?halabacitysc\.com$/i.test(rawHost) ||
-    /^(?:[a-z0-9-]+\.)?halaba-fc\.pages\.dev$/i.test(rawHost) ||
-    /^ais-(?:dev|pre)-[a-z0-9-]+\.[a-z0-9-]+\.run\.app$/i.test(rawHost);
+    /^(?:[a-z0-9-]+\.)?halaba-fc\.pages\.dev$/i.test(rawHost);
+  const isDevHost =
+    allowExpressDevOrigins() &&
+    (/^(?:localhost|127\.0\.0\.1)(?::\d{1,5})?$/i.test(rawHost) ||
+      /^ais-(?:dev|pre)-[a-z0-9-]+\.[a-z0-9-]+\.run\.app$/i.test(rawHost) ||
+      /^[a-z0-9-]+\.europe-west2\.run\.app$/i.test(rawHost));
 
-  if (!isAllowedHost) {
-    return `http://localhost:${port}`;
+  if (!isProdHost && !isDevHost) {
+    return isExpressProductionEnv() ? 'https://halabacitysc.com' : `http://localhost:${port}`;
   }
 
   const isLocal = /^(?:localhost|127\.0\.0\.1)/i.test(rawHost);
@@ -524,6 +544,7 @@ async function startServer() {
 
   const CHAPA_SECRET_KEY = process.env.CHAPA_SECRET_KEY || '';
   const isChapaConfigured = isValidChapaSecretKey(CHAPA_SECRET_KEY);
+  const allowSandboxMode = !isExpressProductionEnv() && !isChapaConfigured;
 
   // Cache for GitHub APK release resolution (1 minute TTL)
   let cachedApkInfo: {
@@ -616,7 +637,11 @@ async function startServer() {
           } catch (err: any) {
             console.warn('[LatestAPK] Failed streaming private GitHub APK asset:', err?.message || err);
           }
-          return res.redirect('/HalabaCityFC-v1.0-release.apk');
+          const localReleaseApk = path.join(__dirname, 'public', 'HalabaCityFC-v1.0-release.apk');
+          if (fs.existsSync(localReleaseApk)) {
+            return res.redirect('/HalabaCityFC-v1.0-release.apk');
+          }
+          return res.redirect(`https://github.com/${repo}/releases/latest`);
         }
         return res.redirect(apk.downloadUrl);
       }
@@ -712,45 +737,60 @@ async function startServer() {
         const rawDownloadUrl =
           typeof manifest?.downloadUrl === 'string' && manifest.downloadUrl.trim()
             ? manifest.downloadUrl.trim()
-            : `/${fileName}`;
-        const downloadUrl = rawDownloadUrl.startsWith('http')
-          ? rawDownloadUrl
-          : `${origin}${rawDownloadUrl.startsWith('/') ? rawDownloadUrl : `/${rawDownloadUrl}`}`;
-        const sizeBytes =
-          typeof manifest?.sizeBytes === 'number' && manifest.sizeBytes > 0
-            ? manifest.sizeBytes
-            : 4254016;
-        manifestApk = {
-          downloadUrl,
-          fileName,
-          version:
-            typeof manifest?.version === 'string' && manifest.version.trim()
-              ? manifest.version.trim()
-              : 'v1.0.32',
-          sizeBytes,
-          sizeFormatted:
-            typeof manifest?.sizeFormatted === 'string' && manifest.sizeFormatted.trim()
-              ? manifest.sizeFormatted.trim()
-              : `${(sizeBytes / (1024 * 1024)).toFixed(1)} MB`,
-          publishedAt:
-            typeof manifest?.publishedAt === 'string' && manifest.publishedAt.trim()
-              ? manifest.publishedAt.trim()
-              : '2026-11-28T09:15:00Z',
-          source: 'github-actions-manifest',
-          cachedAt: now,
-        };
+            : '';
+
+        if (
+          !fileName.toLowerCase().includes('debug') &&
+          !rawDownloadUrl.toLowerCase().includes('debug')
+        ) {
+          const downloadUrl = rawDownloadUrl
+            ? rawDownloadUrl.startsWith('http')
+              ? rawDownloadUrl
+              : `${origin}${rawDownloadUrl.startsWith('/') ? rawDownloadUrl : `/${rawDownloadUrl}`}`
+            : `${origin}/${fileName}`;
+          const sizeBytes =
+            typeof manifest?.sizeBytes === 'number' && manifest.sizeBytes > 0
+              ? manifest.sizeBytes
+              : 0;
+          manifestApk = {
+            downloadUrl,
+            fileName,
+            version:
+              typeof manifest?.version === 'string' && manifest.version.trim()
+                ? manifest.version.trim()
+                : 'latest',
+            sizeBytes,
+            sizeFormatted:
+              typeof manifest?.sizeFormatted === 'string' && manifest.sizeFormatted.trim()
+                ? manifest.sizeFormatted.trim()
+                : sizeBytes > 0
+                ? `${(sizeBytes / (1024 * 1024)).toFixed(1)} MB`
+                : 'Release APK',
+            publishedAt:
+              typeof manifest?.publishedAt === 'string' && manifest.publishedAt.trim()
+                ? manifest.publishedAt.trim()
+                : new Date(0).toISOString(),
+            source: 'github-actions-manifest',
+            cachedAt: now,
+          };
+        }
       }
     } catch (err: any) {
       console.warn('[LatestAPK] Error reading local apk-manifest.json:', err?.message || err);
     }
 
+    const localReleaseApkPath = path.join(__dirname, 'public', 'HalabaCityFC-v1.0-release.apk');
+    const fallbackDownloadUrl = fs.existsSync(localReleaseApkPath)
+      ? `${origin}/HalabaCityFC-v1.0-release.apk`
+      : `https://github.com/${repo}/releases/latest/download/HalabaCityFC-v1.0-release.apk`;
+
     const defaultApk: NonNullable<typeof cachedApkInfo> = {
-      downloadUrl: `${origin}/HalabaCityFC-v1.0-release.apk`,
+      downloadUrl: fallbackDownloadUrl,
       fileName: 'HalabaCityFC-v1.0-release.apk',
-      version: 'v1.0.32',
-      sizeBytes: 4254016,
-      sizeFormatted: '4.1 MB',
-      publishedAt: '2026-11-28T09:15:00Z',
+      version: 'latest',
+      sizeBytes: 0,
+      sizeFormatted: 'Release APK',
+      publishedAt: new Date(0).toISOString(),
       source: 'fallback',
       cachedAt: now,
     };
@@ -812,7 +852,7 @@ async function startServer() {
       // Fall through to local catalog only when in local sandbox mode
     }
 
-    if (!isChapaConfigured && devProductsCatalog.has(itemId)) {
+    if (allowSandboxMode && devProductsCatalog.has(itemId)) {
       const devProd = devProductsCatalog.get(itemId)!;
       if (!devProd.inStock) {
         return { ok: false, status: 400, error: 'Selected shop product is currently out of stock.' };
@@ -1058,6 +1098,12 @@ async function startServer() {
           });
         }
       } else {
+        if (!allowSandboxMode) {
+          return res.status(503).json({
+            success: false,
+            error: 'Chapa payment gateway is not configured on the server.',
+          });
+        }
         isSandbox = true;
         checkoutUrl = `/?chapa_modal=1&tx_ref=${txRef}&amount=${encodeURIComponent(String(expectedAmount))}&type=${encodeURIComponent(resolvedType)}&tier=${encodeURIComponent(resolvedTier)}`;
       }
@@ -1383,10 +1429,10 @@ async function startServer() {
    * POST /api/complete-sandbox-payment (Local dev without CHAPA_SECRET_KEY only)
    */
   app.post('/api/complete-sandbox-payment', paymentRateLimit, (req: Request, res: Response) => {
-    if (isChapaConfigured) {
+    if (!allowSandboxMode) {
       return res.status(403).json({
         success: false,
-        error: 'Sandbox payment completion is disabled while Chapa gateway is configured.',
+        error: 'Sandbox payment completion is disabled in production or while Chapa gateway is configured.',
       });
     }
 

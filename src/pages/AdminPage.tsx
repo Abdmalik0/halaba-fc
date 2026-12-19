@@ -1,14 +1,9 @@
-import { db } from '../firebase';
-import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import React, { useState, useEffect } from 'react';
 import { useClub } from '../context/ClubContext';
 import { HalabaCrest } from '../components/HalabaCrest';
 import { ClubImages } from '../assets/images';
 import {
   Match,
-  NewsArticle,
-  Player,
-  StaffMember,
   StandingTeam,
   NewsCategory,
   Competition,
@@ -35,7 +30,6 @@ import {
   CheckCircle2,
   Database,
   Zap,
-  Radio,
   Clock,
   Play,
   Pause,
@@ -44,9 +38,6 @@ import {
   Image as ImageIcon,
   ShoppingBag,
   Heart,
-  Package,
-  Truck,
-  Sparkles,
   Loader2,
   ShieldCheck,
   Mail,
@@ -135,9 +126,7 @@ export const AdminPage: React.FC = () => {
     resetStandings,
     recalculateStandingsFromMatches,
     players,
-    staff,
     addPlayer,
-    updatePlayer,
     deletePlayer,
     clubInfo,
     updateClubInfo,
@@ -601,7 +590,6 @@ export const AdminPage: React.FC = () => {
   const [newsContentEn, setNewsContentEn] = useState('');
   const [newsCategory, setNewsCategory] = useState<NewsCategory>('CLUB_NEWS');
   const [newsImageUrl, setNewsImageUrl] = useState('');
-  const [imageSourceMode, setImageSourceMode] = useState<'url' | 'upload'>('url');
   const [newsUploadError, setNewsUploadError] = useState<string | null>(null);
   const [isConfirmResetOpen, setIsConfirmResetOpen] = useState(false);
 
@@ -3964,6 +3952,12 @@ export const AdminPage: React.FC = () => {
                     </div>
                   </div>
                 </div>
+
+                {newsUploadError && (
+                  <p className="mt-2 text-xs text-red-400" role="alert">
+                    {newsUploadError}
+                  </p>
+                )}
 
                 {/* Attached Image Preview */}
                 {getSafeImageUrl(newsImageUrl) && (

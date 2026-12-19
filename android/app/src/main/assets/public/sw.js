@@ -1,1 +1,246 @@
-if(!self.define){let s,e={};const l=(l,a)=>(l=new URL(l+".js",a).href,e[l]||new Promise(e=>{if("document"in self){const s=document.createElement("script");s.src=l,s.onload=e,document.head.appendChild(s)}else s=l,importScripts(l),e()}).then(()=>{let s=e[l];if(!s)throw new Error(`Module ${l} didn’t register its module`);return s}));self.define=(a,i)=>{const n=s||("document"in self?document.currentScript.src:"")||location.href;if(e[n])return;let r={};const o=s=>l(s,n),u={module:{uri:n},exports:r,require:o};e[n]=Promise.all(a.map(s=>u[s]||o(s))).then(s=>(i(...s),r))}}define(["./workbox-4e9e9954"],function(s){"use strict";self.skipWaiting(),s.clientsClaim(),s.precacheAndRoute([{url:"pwa-maskable-512x512.png",revision:"76d94933dc316aa08609a29edc975498"},{url:"pwa-512x512.png",revision:"aa2a43fb858326ee2a13c0d0f48f66b0"},{url:"pwa-192x192.png",revision:"1df0ad1424e46b21045d1027e8f9304c"},{url:"offline.html",revision:"0e43b7c85a772bc5f74b9beb37e41ef0"},{url:"netvibe-logo.jpeg",revision:"421e427db11e207e5cacdc6174a2b6a2"},{url:"index.html",revision:"a2f3c88fe5164fa6feac85cf98789a29"},{url:"icon.svg",revision:"b42375b19c6a74e6ee59da8ec9b7f9bd"},{url:"halaba-city-fc-logo.png",revision:"c158a0a7d88ad3a28b0f94997666bf9f"},{url:"favicon.png",revision:"de432632042440b9940581ef078fd748"},{url:"apple-touch-icon.png",revision:"f0eecc834ba9d860cb2134b714b54f8f"},{url:"images/halaba_stadium_hero.webp",revision:"244c22119879ec307f4b54cb8f19e103"},{url:"images/halaba_stadium_hero.jpg",revision:"379a244308e6953ff446587d5762a55a"},{url:"images/halaba-city-fc-logo.png",revision:"c158a0a7d88ad3a28b0f94997666bf9f"},{url:"assets/workbox-window.prod.es5-legacy-BNpt71Kv.js",revision:null},{url:"assets/workbox-window.prod.es5-ZA_CIrj6.js",revision:null},{url:"assets/vendor-react-legacy-0mKvI6Bt.js",revision:null},{url:"assets/vendor-react-BqvxpxOH.js",revision:null},{url:"assets/vendor-firebase-legacy-BbBCOsOA.js",revision:null},{url:"assets/vendor-firebase-BFy01gyE.js",revision:null},{url:"assets/vendor-capacitor-legacy-DBOunZTQ.js",revision:null},{url:"assets/vendor-capacitor-CxZwZfQO.js",revision:null},{url:"assets/polyfills-legacy-BUb0uxZR.js",revision:null},{url:"assets/polyfills-Dg1wzMVW.js",revision:null},{url:"assets/netvibe-logo.jpeg",revision:null},{url:"assets/netvibe-logo-DoC7v5-c.jpeg",revision:null},{url:"assets/index-legacy-DokB_SSn.js",revision:null},{url:"assets/index-DiH8PYFB.js",revision:null},{url:"assets/index-Cqtcm7Pm.css",revision:null},{url:"assets/halaba_stadium_hero_mobile-CNMbA7gS.webp",revision:null},{url:"assets/halaba_stadium_hero-DlRnnI6Q.webp",revision:null},{url:"assets/halaba_stadium_hero-D7B7GHYf.jpg",revision:null},{url:"assets/halaba_squad_lineup_1792272200487-IwYXnxcU.webp",revision:null},{url:"assets/halaba_news_match_poster-Bqlk84tk.webp",revision:null},{url:"assets/halaba_news_fasil_draw-D0_u1s76.jpg",revision:null},{url:"assets/halaba_news_crowd_celebration-v-2uq95_.jpg",revision:null},{url:"assets/halaba_news_bahirdar_win-Dck88CQr.jpg",revision:null},{url:"assets/halaba_match_action_1792217992379-BmsC7Yfv.webp",revision:null},{url:"assets/halaba_home_jersey_1792356797619-DTn3NB0B.webp",revision:null},{url:"assets/halaba_away_jersey_1792356797886-CuAyXANL.webp",revision:null},{url:"assets/halaba_academy_training_1792218005519-CP1FyldZ.webp",revision:null},{url:"assets/halaba-city-fc-logo-ByVlNStd.png",revision:null},{url:"assets/firestore_prod_jersey-third-2026-DhrS3_as.jpg",revision:null},{url:"assets/firestore_prod_jersey-home-2026-BFuGm9Jf.jpg",revision:null},{url:"assets/firestore_prod_jersey-away-2026-CNqFQz0l.jpg",revision:null},{url:"assets/firestore_news_sxRTmExguBl4NTz4RYjR-DeahbIo_.jpg",revision:null},{url:"assets/firestore_news_news-1793126013273-D6VSJsb5.jpg",revision:null},{url:"assets/firestore_news_news-1793035517021-BF-gYIw-.jpg",revision:null},{url:"assets/firestore_news_news-1792836094704-IX4npG4d.jpg",revision:null},{url:"assets/StandingsPage-legacy-Q6uXzj7Y.js",revision:null},{url:"assets/StandingsPage-QTtwkEpD.js",revision:null},{url:"assets/ShopPage-legacy-feg7GW-g.js",revision:null},{url:"assets/ShopPage-Cr4NBP5x.js",revision:null},{url:"assets/NewsPage-legacy-BGnplxI4.js",revision:null},{url:"assets/NewsPage-BrA_Vg_z.js",revision:null},{url:"assets/MembershipPage-wFDcJYnd.js",revision:null},{url:"assets/MembershipPage-legacy-C_535pWx.js",revision:null},{url:"assets/MatchDetailsModal-legacy-CnmgZ6bL.js",revision:null},{url:"assets/MatchDetailsModal-CcTfIDf5.js",revision:null},{url:"assets/JerseyCheckoutModal-legacy-Dgd4-HTm.js",revision:null},{url:"assets/JerseyCheckoutModal-dpTT4sHg.js",revision:null},{url:"assets/FixturesPage-n95ubG0g.js",revision:null},{url:"assets/FixturesPage-legacy-DhR7PoGb.js",revision:null},{url:"assets/DonationModal-legacy-ClxnQhqP.js",revision:null},{url:"assets/DonationModal-DmuAqy8x.js",revision:null},{url:"assets/ContactPage-legacy-CvSxMvci.js",revision:null},{url:"assets/ContactPage-CnaRjo6n.js",revision:null},{url:"assets/ClubDossierModal-legacy-Fhn_ck7I.js",revision:null},{url:"assets/ClubDossierModal-Ddxmmb9X.js",revision:null},{url:"assets/ArticleModal-legacy-Cbo9Zdb1.js",revision:null},{url:"assets/ArticleModal-DaBRgLL-.js",revision:null},{url:"assets/AdminPage-legacy-BGpyidxZ.js",revision:null},{url:"assets/AdminPage-C258aTmP.js",revision:null},{url:"assets/AboutPage-legacy-C9DAggvc.js",revision:null},{url:"assets/AboutPage-BloePY2N.js",revision:null},{url:"assets/aistudio/photo_2026-10-28_11.47.50_335eef24.jpeg",revision:null},{url:"assets/aistudio/halaba-city-fc-logo_af089593.png",revision:null},{url:"assets/aistudio/Screen_Shot_2026-10-25_at_9.15.31_AM_93e7ea5b.png",revision:null},{url:"apple-touch-icon.png",revision:"f0eecc834ba9d860cb2134b714b54f8f"},{url:"favicon.png",revision:"de432632042440b9940581ef078fd748"},{url:"icon.svg",revision:"b42375b19c6a74e6ee59da8ec9b7f9bd"},{url:"pwa-192x192.png",revision:"1df0ad1424e46b21045d1027e8f9304c"},{url:"pwa-512x512.png",revision:"aa2a43fb858326ee2a13c0d0f48f66b0"},{url:"pwa-maskable-512x512.png",revision:"76d94933dc316aa08609a29edc975498"},{url:"manifest.webmanifest",revision:"e1b88a5d5e591b983452a2b34416c6db"}],{}),s.cleanupOutdatedCaches(),s.registerRoute(new s.NavigationRoute(s.createHandlerBoundToURL("index.html"),{denylist:[/^\/api/]})),s.registerRoute(/^https:\/\/fonts\.googleapis\.com\/.*/i,new s.CacheFirst({cacheName:"google-fonts-cache",plugins:[new s.ExpirationPlugin({maxEntries:10,maxAgeSeconds:31536e3}),new s.CacheableResponsePlugin({statuses:[0,200]})]}),"GET"),s.registerRoute(/^https:\/\/fonts\.gstatic\.com\/.*/i,new s.CacheFirst({cacheName:"gstatic-fonts-cache",plugins:[new s.ExpirationPlugin({maxEntries:10,maxAgeSeconds:31536e3}),new s.CacheableResponsePlugin({statuses:[0,200]})]}),"GET"),s.registerRoute(/^https:\/\/(?:r2|www)\.thesportsdb\.com\/images\/.*/i,new s.CacheFirst({cacheName:"sportsdb-badges-cache",plugins:[new s.ExpirationPlugin({maxEntries:120,maxAgeSeconds:5184e3}),new s.CacheableResponsePlugin({statuses:[0,200]})]}),"GET"),s.registerRoute(/^https:\/\/www\.thesportsdb\.com\/api\/.*/i,new s.StaleWhileRevalidate({cacheName:"sportsdb-api-cache",plugins:[new s.ExpirationPlugin({maxEntries:50,maxAgeSeconds:604800}),new s.CacheableResponsePlugin({statuses:[0,200]})]}),"GET"),s.registerRoute(/^https:\/\/images\.unsplash\.com\/.*/i,new s.StaleWhileRevalidate({cacheName:"unsplash-images-cache",plugins:[new s.ExpirationPlugin({maxEntries:50,maxAgeSeconds:2592e3}),new s.CacheableResponsePlugin({statuses:[0,200]})]}),"GET")});
+/**
+ * Copyright 2018 Google Inc. All Rights Reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// If the loader is already loaded, just stop.
+if (!self.define) {
+  let registry = {};
+
+  // Used for `eval` and `importScripts` where we can't get script URL by other means.
+  // In both cases, it's safe to use a global var because those functions are synchronous.
+  let nextDefineUri;
+
+  const singleRequire = (uri, parentUri) => {
+    uri = new URL(uri + ".js", parentUri).href;
+    return registry[uri] || (
+      
+        new Promise(resolve => {
+          if ("document" in self) {
+            const script = document.createElement("script");
+            script.src = uri;
+            script.onload = resolve;
+            document.head.appendChild(script);
+          } else {
+            nextDefineUri = uri;
+            importScripts(uri);
+            resolve();
+          }
+        })
+      
+      .then(() => {
+        let promise = registry[uri];
+        if (!promise) {
+          throw new Error(`Module ${uri} didn’t register its module`);
+        }
+        return promise;
+      })
+    );
+  };
+
+  self.define = (depsNames, factory) => {
+    const uri = nextDefineUri || ("document" in self ? document.currentScript.src : "") || location.href;
+    if (registry[uri]) {
+      // Module is already loading or loaded.
+      return;
+    }
+    let exports = {};
+    const require = depUri => singleRequire(depUri, uri);
+    const specialDeps = {
+      module: { uri },
+      exports,
+      require
+    };
+    registry[uri] = Promise.all(depsNames.map(
+      depName => specialDeps[depName] || require(depName)
+    )).then(deps => {
+      factory(...deps);
+      return exports;
+    });
+  };
+}
+define(['./workbox-53feb3a3'], (function (workbox) { 'use strict';
+
+  self.skipWaiting();
+  workbox.clientsClaim();
+  /**
+   * The precacheAndRoute() method efficiently caches and responds to
+   * requests for URLs in the manifest.
+   * See https://goo.gl/S9QRab
+   */
+  workbox.precacheAndRoute([{
+    "url": "index.html",
+    "revision": "fde196edc5af0e48d48bc64e48fbfa25"
+  }, {
+    "url": "offline.html",
+    "revision": "0e43b7c85a772bc5f74b9beb37e41ef0"
+  }, {
+    "url": "manifest.webmanifest",
+    "revision": "e1b88a5d5e591b983452a2b34416c6db"
+  }, {
+    "url": "favicon.png",
+    "revision": "de432632042440b9940581ef078fd748"
+  }, {
+    "url": "apple-touch-icon.png",
+    "revision": "f0eecc834ba9d860cb2134b714b54f8f"
+  }, {
+    "url": "icon.svg",
+    "revision": "b42375b19c6a74e6ee59da8ec9b7f9bd"
+  }, {
+    "url": "pwa-maskable-512x512.png",
+    "revision": "76d94933dc316aa08609a29edc975498"
+  }, {
+    "url": "pwa-512x512.png",
+    "revision": "aa2a43fb858326ee2a13c0d0f48f66b0"
+  }, {
+    "url": "pwa-192x192.png",
+    "revision": "1df0ad1424e46b21045d1027e8f9304c"
+  }, {
+    "url": "data/club-static.json",
+    "revision": "87045d7d00639b301565977ea5ac98c6"
+  }, {
+    "url": "assets/index-DvZ4mLwr.css",
+    "revision": null
+  }, {
+    "url": "assets/index-BX-IBXZ6.js",
+    "revision": null
+  }, {
+    "url": "assets/index-B5pYordH.js",
+    "revision": null
+  }, {
+    "url": "assets/vendor-react-DHZNcVug.js",
+    "revision": null
+  }, {
+    "url": "images/halaba-crest-260.webp",
+    "revision": "71fbbce352a9e59126cfb7a40ab4cfd9"
+  }, {
+    "url": "images/halaba-stadium-real-mobile.webp",
+    "revision": "f5f775c6eaabfba377b46a542c40fca7"
+  }, {
+    "url": "images/halaba-stadium-real.webp",
+    "revision": "3ef81be713cd1e40e94408283befc004"
+  }, {
+    "url": "images/halaba_stadium_hero_mobile.webp",
+    "revision": "f5f775c6eaabfba377b46a542c40fca7"
+  }, {
+    "url": "images/halaba_stadium_hero.webp",
+    "revision": "3ef81be713cd1e40e94408283befc004"
+  }, {
+    "url": "assets/aistudio/Halaba_stadium_7099f5cf.jpeg",
+    "revision": null
+  }, {
+    "url": "apple-touch-icon.png",
+    "revision": "f0eecc834ba9d860cb2134b714b54f8f"
+  }, {
+    "url": "favicon-96x96.png",
+    "revision": "f15bafcba1af3cd9ff5a2f00273bf7d8"
+  }, {
+    "url": "favicon.ico",
+    "revision": "a51d55a969ede902acf44326292d28f2"
+  }, {
+    "url": "favicon.png",
+    "revision": "de432632042440b9940581ef078fd748"
+  }, {
+    "url": "icon.svg",
+    "revision": "b42375b19c6a74e6ee59da8ec9b7f9bd"
+  }, {
+    "url": "pwa-192x192.png",
+    "revision": "1df0ad1424e46b21045d1027e8f9304c"
+  }, {
+    "url": "pwa-512x512.png",
+    "revision": "aa2a43fb858326ee2a13c0d0f48f66b0"
+  }, {
+    "url": "pwa-maskable-512x512.png",
+    "revision": "76d94933dc316aa08609a29edc975498"
+  }, {
+    "url": "manifest.webmanifest",
+    "revision": "e1b88a5d5e591b983452a2b34416c6db"
+  }], {});
+  workbox.cleanupOutdatedCaches();
+  workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("index.html"), {
+    denylist: [/^\/api/, /\/sitemap\.xml$/i, /\/robots\.txt$/i]
+  }));
+  workbox.registerRoute(/^https:\/\/fonts\.googleapis\.com\/.*/i, new workbox.CacheFirst({
+    "cacheName": "google-fonts-cache",
+    plugins: [new workbox.ExpirationPlugin({
+      maxEntries: 10,
+      maxAgeSeconds: 31536000
+    }), new workbox.CacheableResponsePlugin({
+      statuses: [0, 200]
+    })]
+  }), 'GET');
+  workbox.registerRoute(/^https:\/\/fonts\.gstatic\.com\/.*/i, new workbox.CacheFirst({
+    "cacheName": "gstatic-fonts-cache",
+    plugins: [new workbox.ExpirationPlugin({
+      maxEntries: 10,
+      maxAgeSeconds: 31536000
+    }), new workbox.CacheableResponsePlugin({
+      statuses: [0, 200]
+    })]
+  }), 'GET');
+  workbox.registerRoute(/\/data\/.*\.json(?:\?.*)?$/i, new workbox.StaleWhileRevalidate({
+    "cacheName": "static-club-data-cache",
+    plugins: [new workbox.ExpirationPlugin({
+      maxEntries: 20,
+      maxAgeSeconds: 2592000
+    }), new workbox.CacheableResponsePlugin({
+      statuses: [0, 200]
+    })]
+  }), 'GET');
+  workbox.registerRoute(/\/api\/club-badge/i, new workbox.CacheFirst({
+    "cacheName": "league-badges-cache",
+    plugins: [new workbox.ExpirationPlugin({
+      maxEntries: 120,
+      maxAgeSeconds: 2592000
+    }), new workbox.CacheableResponsePlugin({
+      statuses: [0, 200]
+    })]
+  }), 'GET');
+  workbox.registerRoute(/\/api\/(?:static-data\.json|club-settings|players|staff|sponsors|news)(?:\?.*)?$/i, new workbox.StaleWhileRevalidate({
+    "cacheName": "club-static-api-cache",
+    plugins: [new workbox.ExpirationPlugin({
+      maxEntries: 60,
+      maxAgeSeconds: 604800
+    }), new workbox.CacheableResponsePlugin({
+      statuses: [0, 200]
+    })]
+  }), 'GET');
+  workbox.registerRoute(/\/api\/(?:standings|fixtures)\/live/i, new workbox.NetworkFirst({
+    "cacheName": "league-feed-cache",
+    "networkTimeoutSeconds": 5,
+    plugins: [new workbox.ExpirationPlugin({
+      maxEntries: 50,
+      maxAgeSeconds: 604800
+    }), new workbox.CacheableResponsePlugin({
+      statuses: [0, 200]
+    })]
+  }), 'GET');
+  workbox.registerRoute(/\/api\/(?:standings|matches|products)(?:\?.*)?$/i, new workbox.NetworkFirst({
+    "cacheName": "club-api-cache",
+    "networkTimeoutSeconds": 5,
+    plugins: [new workbox.ExpirationPlugin({
+      maxEntries: 60,
+      maxAgeSeconds: 604800
+    }), new workbox.CacheableResponsePlugin({
+      statuses: [0, 200]
+    })]
+  }), 'GET');
+  workbox.registerRoute(/^https:\/\/images\.unsplash\.com\/.*/i, new workbox.StaleWhileRevalidate({
+    "cacheName": "unsplash-images-cache",
+    plugins: [new workbox.ExpirationPlugin({
+      maxEntries: 50,
+      maxAgeSeconds: 2592000
+    }), new workbox.CacheableResponsePlugin({
+      statuses: [0, 200]
+    })]
+  }), 'GET');
+
+}));

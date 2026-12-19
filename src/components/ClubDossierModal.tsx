@@ -1,6 +1,5 @@
 import React from 'react';
 import { HalabaCrest } from './HalabaCrest';
-import { EthiopianClubLogo } from './EthiopianClubLogo';
 import { useClub } from '../context/ClubContext';
 import {
   Trophy,
@@ -14,7 +13,6 @@ import {
   getLocalizedTeamName,
   getLocalizedVenue,
   getLocalizedRound,
-  getLocalizedCompetition,
 } from '../utils/localization';
 
 interface ClubDossierModalProps {

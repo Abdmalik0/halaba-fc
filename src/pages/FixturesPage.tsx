@@ -13,7 +13,6 @@ import {
   getLocalizedVenue,
   getLocalizedCompetition,
   getLocalizedRound,
-  getLocalizedStatus,
 } from '../utils/localization';
 import { formatTeamName } from '../utils/formatTeamName';
 

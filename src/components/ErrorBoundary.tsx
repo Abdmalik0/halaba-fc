@@ -1,4 +1,4 @@
-import React, { Component, ErrorInfo, ReactNode } from 'react';
+import { Component, ErrorInfo, ReactNode } from 'react';
 import { HalabaCrest } from './HalabaCrest';
 import { RefreshCw, AlertTriangle } from 'lucide-react';
 

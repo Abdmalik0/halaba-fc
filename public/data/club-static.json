@@ -341,44 +341,9 @@
   ],
   "staff": [
     {
-      "id": "s1",
-      "name": "Dr. Kassim Ahmed",
-      "role": "Club President",
-      "department": "Management",
-      "nationality": "Ethiopian"
-    },
-    {
       "id": "s2",
       "name": "Khalid Mohammed",
       "role": "Head Coach",
-      "department": "Coaching",
-      "nationality": "Ethiopian"
-    },
-    {
-      "id": "s3",
-      "name": "Getachew Dinberu",
-      "role": "Assistant Coach",
-      "department": "Coaching",
-      "nationality": "Ethiopian"
-    },
-    {
-      "id": "s4",
-      "name": "Worku Mengistu",
-      "role": "Goalkeeping Coach",
-      "department": "Coaching",
-      "nationality": "Ethiopian"
-    },
-    {
-      "id": "s5",
-      "name": "Dr. Nahom Tsegaye",
-      "role": "Chief Medical Officer & Physiotherapist",
-      "department": "Medical",
-      "nationality": "Ethiopian"
-    },
-    {
-      "id": "s6",
-      "name": "Melaku Belachew",
-      "role": "Academy Director & Youth Scout",
       "department": "Coaching",
       "nationality": "Ethiopian"
     }
@@ -441,7 +406,7 @@
       "order": 4
     }
   ],
-  "hash": "2d54b023cdf63608",
+  "hash": "5b3f9e5d8a03889e",
   "source": "static-build",
-  "generatedAt": "2026-12-18T22:33:46.294Z"
+  "generatedAt": "2026-12-18T23:45:32.863Z"
 }

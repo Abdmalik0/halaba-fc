@@ -18,8 +18,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Known Repository State & Snapshot Observations
 - **`public/update-check.json`:** Records self-hosted Capgo OTA web bundle version `1.0.56` targeting `https://halabacitysc.com/ota/dist.zip`.
-- **`.github/workflows/android.yml`:** Configured to build signed release APKs (`HalabaCityFC-v1.0-release.apk`) via Gradle release signing environment variables, publish GitHub Releases, and update `public/apk-manifest.json`.
-- **`public/apk-manifest.json`:** Checked-in snapshot currently reflects an earlier manifest (`HalabaCityFC-v1.0-debug.apk`, `publishedAt: 2026-12-12T11:34:17Z`) and is scheduled to refresh automatically when the signed Android release workflow runs on GitHub Actions.
+- **`.github/workflows/android.yml` & `android/app/build.gradle`:** Enforces permanent GitHub Actions keystore secrets, monotonic `versionCode`, and builds both signed release APKs (`HalabaCityFC-v1.0-release.apk`) and Play Store AAB bundles (`bundleRelease`), publishing GitHub Releases and refreshing `public/apk-manifest.json`.
+- **`public/apk-manifest.json`:** Cleaned up to reference the signed `HalabaCityFC-v1.0-release.apk` release URL (removed stale debug APK metadata and deleted checked-in debug APK artifacts).
 - **Cloudflare D1 Schema State (`migrations/`):**
   - `0001_public_club_tables.sql`: Non-destructive indexes across the 9 pre-existing public club tables (`matches`, `news_articles`, `players`, `staff`, `sponsors`, `club_settings`, `standings`, `standings_settings`, `standings_history`); documents absence of a `products` table in live `halaba-fc-db`.
   - `0002_payment_transactions.sql`: Adds `payment_transactions` ledger table for Chapa checkout & verification.
