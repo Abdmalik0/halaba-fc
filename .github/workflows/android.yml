@@ -456,20 +456,152 @@ jobs:
 
       - name: Sync Latest Signed APK & Manifest to main for Cloudflare Pages
         run: |
+          REPO_ROOT="$(pwd)"
+          SYNC_DIR="/tmp/halaba-main-sync"
+          APK_TMP="/tmp/HalabaCityFC-v1.0-release.apk"
+          MANIFEST_TMP="/tmp/apk-manifest.json"
+          PUSH_ERR_LOG="/tmp/halaba-push.err"
+
+          cleanup_sync() {
+            if [ -d "$SYNC_DIR" ]; then
+              git -C "$REPO_ROOT" worktree remove "$SYNC_DIR" >/dev/null 2>&1 || rm -rf "$SYNC_DIR"
+              git -C "$REPO_ROOT" worktree prune >/dev/null 2>&1 || true
+            fi
+            rm -f "$APK_TMP" "$MANIFEST_TMP" "$PUSH_ERR_LOG"
+          }
+          trap cleanup_sync EXIT
+
+          echo "Current build workspace status (preserved untouched; no destructive cleanup run):"
+          git status --short || true
+
+          if [ ! -f "build-output/HalabaCityFC-v1.0-release.apk" ]; then
+            echo "::error::Missing build-output/HalabaCityFC-v1.0-release.apk; cannot sync to main."
+            exit 1
+          fi
+          if [ ! -f "public/apk-manifest.json" ]; then
+            echo "::error::Missing public/apk-manifest.json; cannot sync to main."
+            exit 1
+          fi
+
+          cp build-output/HalabaCityFC-v1.0-release.apk "$APK_TMP"
+          cp public/apk-manifest.json "$MANIFEST_TMP"
+
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          cp build-output/HalabaCityFC-v1.0-release.apk /tmp/HalabaCityFC-v1.0-release.apk
-          cp public/apk-manifest.json /tmp/apk-manifest.json
+          MAX_ATTEMPTS=3
+          SYNCED=0
 
-          git fetch origin main
-          git checkout -B main origin/main
+          for ATTEMPT in $(seq 1 "$MAX_ATTEMPTS"); do
+            echo "Sync attempt ${ATTEMPT}/${MAX_ATTEMPTS}: fetching latest origin/main..."
+            if [ -d "$SYNC_DIR" ]; then
+              git -C "$REPO_ROOT" worktree remove "$SYNC_DIR" >/dev/null 2>&1 || rm -rf "$SYNC_DIR"
+              git -C "$REPO_ROOT" worktree prune >/dev/null 2>&1 || true
+            fi
 
-          git rm -f --ignore-unmatch public/HalabaCityFC-*-debug.apk
-          cp /tmp/HalabaCityFC-v1.0-release.apk public/HalabaCityFC-v1.0-release.apk
-          cp /tmp/apk-manifest.json public/apk-manifest.json
+            git fetch origin main
+            git worktree add --detach "$SYNC_DIR" origin/main
 
-          git add public/HalabaCityFC-v1.0-release.apk public/apk-manifest.json
-          git commit -m "chore(android): publish latest signed APK & AAB ${VERSION_TAG} [skip ci]" || echo "No changes to commit"
-          git pull --rebase origin main
-          git push origin HEAD:refs/heads/main
+            DECISION=$(node -e '
+              const fs = require("fs");
+              const localManifest = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+              const remoteManifestPath = process.argv[2];
+              const localApkPath = process.argv[3];
+              const remoteApkPath = process.argv[4];
+
+              if (!fs.existsSync(remoteManifestPath)) {
+                console.log("UPDATE:missing-remote-manifest");
+                process.exit(0);
+              }
+
+              let remoteManifest = null;
+              try {
+                remoteManifest = JSON.parse(fs.readFileSync(remoteManifestPath, "utf8"));
+              } catch {
+                console.log("UPDATE:unreadable-remote-manifest");
+                process.exit(0);
+              }
+
+              const localCode = Number(localManifest.versionCode || 0);
+              const remoteCode = Number(remoteManifest.versionCode || 0);
+              if (Number.isInteger(remoteCode) && Number.isInteger(localCode) && remoteCode > localCode) {
+                console.log("SKIP_NEWER:" + remoteCode + ">" + localCode);
+                process.exit(0);
+              }
+
+              const keys = ["version", "versionCode", "fileName", "downloadUrl", "githubReleaseUrl", "signed", "buildType", "sizeBytes", "sizeFormatted"];
+              const manifestSame = keys.every((k) => remoteManifest[k] === localManifest[k]);
+              let apkSame = false;
+              if (fs.existsSync(remoteApkPath)) {
+                const a = fs.readFileSync(localApkPath);
+                const b = fs.readFileSync(remoteApkPath);
+                apkSame = a.length === b.length && a.equals(b);
+              }
+
+              if (manifestSame && apkSame) {
+                console.log("SKIP_IDENTICAL:" + localManifest.version + " (versionCode " + localCode + ")");
+              } else {
+                console.log("UPDATE:changed");
+              }
+            ' "$MANIFEST_TMP" "$SYNC_DIR/public/apk-manifest.json" "$APK_TMP" "$SYNC_DIR/public/HalabaCityFC-v1.0-release.apk")
+
+            echo "Release sync decision: ${DECISION}"
+            case "$DECISION" in
+              SKIP_NEWER:*)
+                echo "::warning::origin/main already contains a newer Android release (${DECISION#SKIP_NEWER:}); skipping overwrite to prevent downgrade."
+                SYNCED=1
+                break
+                ;;
+              SKIP_IDENTICAL:*)
+                echo "origin/main already has the exact same signed APK and manifest (${DECISION#SKIP_IDENTICAL:}); no duplicate commit created."
+                SYNCED=1
+                break
+                ;;
+            esac
+
+            mkdir -p "$SYNC_DIR/public"
+            DEBUG_APKS=$(git -C "$SYNC_DIR" ls-files 'public/HalabaCityFC-*-debug.apk')
+            if [ -n "$DEBUG_APKS" ]; then
+              git -C "$SYNC_DIR" rm -f -- $DEBUG_APKS
+            fi
+
+            cp "$APK_TMP" "$SYNC_DIR/public/HalabaCityFC-v1.0-release.apk"
+            cp "$MANIFEST_TMP" "$SYNC_DIR/public/apk-manifest.json"
+
+            git -C "$SYNC_DIR" add public/HalabaCityFC-v1.0-release.apk public/apk-manifest.json
+
+            if git -C "$SYNC_DIR" diff --cached --quiet; then
+              echo "No staged release changes to commit on origin/main."
+              SYNCED=1
+              break
+            fi
+
+            git -C "$SYNC_DIR" commit -m "chore(android): publish latest signed APK & AAB ${VERSION_TAG} [skip ci]"
+
+            set +e
+            git -C "$SYNC_DIR" push origin HEAD:refs/heads/main 2>"$PUSH_ERR_LOG"
+            PUSH_RC=$?
+            set -e
+
+            if [ "$PUSH_RC" -eq 0 ]; then
+              echo "Successfully pushed signed APK & manifest (${VERSION_TAG}) to origin/main."
+              SYNCED=1
+              break
+            fi
+
+            PUSH_ERR=$(tr '\n' ' ' < "$PUSH_ERR_LOG" | head -c 300)
+            if printf '%s' "$PUSH_ERR" | grep -qiE 'non-fast-forward|fetch first|rejected'; then
+              echo "::warning::Push rejected due to concurrent update on origin/main (${PUSH_ERR}). Retrying on fresh origin/main..."
+              sleep 2
+              continue
+            fi
+
+            echo "::error::Failed pushing signed APK & manifest to origin/main: ${PUSH_ERR:-exit code $PUSH_RC}"
+            exit 1
+          done
+
+          if [ "$SYNCED" -ne 1 ]; then
+            echo "::error::Unable to synchronize signed APK & manifest to origin/main after ${MAX_ATTEMPTS} attempts."
+            exit 1
+          fi
+
