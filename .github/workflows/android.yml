@@ -116,6 +116,7 @@ jobs:
           echo "ANDROID_VERSION_NAME=${VERSION_TAG#v}" >> "$GITHUB_ENV"
           echo "Resolved release version=${VERSION_TAG#v}, versionCode=${CANDIDATE_CODE}"
 
+      # Non-destructive diagnostics: validates Base64, JKS/PKCS12 format, password, and alias without printing secrets.
       - name: Prepare Permanent Android Release Signing
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -124,11 +125,23 @@ jobs:
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           KEYSTORE_PATH="/tmp/halaba-release.jks"
-          rm -f "$KEYSTORE_PATH"
+          B64_ERR_LOG="/tmp/halaba-b64.err"
+          rm -f "$KEYSTORE_PATH" "$B64_ERR_LOG"
 
-          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASS" ] || [ -z "$KEY_ALIAS_VAL" ] || [ -z "$KEY_PASS" ]; then
-            echo "::error::Missing required Android release signing secrets."
-            echo "Configure these GitHub Repository Secrets before running release builds:"
+          cleanup_temp_logs() {
+            rm -f "$B64_ERR_LOG"
+          }
+          trap cleanup_temp_logs EXIT
+
+          MISSING_SECRETS=()
+          [ -z "$KEYSTORE_B64" ] && MISSING_SECRETS+=("ANDROID_KEYSTORE_BASE64")
+          [ -z "$KEYSTORE_PASS" ] && MISSING_SECRETS+=("ANDROID_KEYSTORE_PASSWORD")
+          [ -z "$KEY_ALIAS_VAL" ] && MISSING_SECRETS+=("ANDROID_KEY_ALIAS")
+          [ -z "$KEY_PASS" ] && MISSING_SECRETS+=("ANDROID_KEY_PASSWORD")
+
+          if [ "${#MISSING_SECRETS[@]}" -gt 0 ]; then
+            echo "::error::Missing required Android release signing secret(s): ${MISSING_SECRETS[*]}"
+            echo "Configure all four GitHub Repository Secrets before running release builds:"
             echo "  - ANDROID_KEYSTORE_BASE64"
             echo "  - ANDROID_KEYSTORE_PASSWORD"
             echo "  - ANDROID_KEY_ALIAS"
@@ -136,19 +149,207 @@ jobs:
             exit 1
           fi
 
-          printf '%s' "$KEYSTORE_B64" | tr -d '\n\r ' | base64 -d > "$KEYSTORE_PATH"
-          if [ ! -s "$KEYSTORE_PATH" ]; then
-            echo "::error::Decoded release keystore file is empty."
+          # 1. Decode Base64 keystore safely without exposing secret content
+          set +e
+          printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > "$KEYSTORE_PATH" 2>"$B64_ERR_LOG"
+          B64_RC=$?
+          set -e
+
+          if [ "$B64_RC" -ne 0 ]; then
+            B64_MSG=$(tr '\n' ' ' < "$B64_ERR_LOG" | head -c 200)
+            echo "::error::Base64 decoding of ANDROID_KEYSTORE_BASE64 failed (exit code ${B64_RC}): ${B64_MSG:-invalid Base64 input}."
+            echo "Ensure ANDROID_KEYSTORE_BASE64 contains only the single-pass Base64-encoded binary .jks or .p12 keystore file."
+            rm -f "$KEYSTORE_PATH"
             exit 1
           fi
 
-          keytool -list -keystore "$KEYSTORE_PATH" -storepass "$KEYSTORE_PASS" -alias "$KEY_ALIAS_VAL" >/dev/null
+          # 2. Verify decoded keystore is non-empty and structurally plausible
+          if [ ! -s "$KEYSTORE_PATH" ]; then
+            echo "::error::Decoded release keystore file is empty (0 bytes)."
+            rm -f "$KEYSTORE_PATH"
+            exit 1
+          fi
+
+          FILE_DIAG=$(node -e '
+            const fs = require("fs");
+            const buf = fs.readFileSync(process.argv[1]);
+            const magic = buf.subarray(0, 4).toString("hex");
+            const headAscii = buf.subarray(0, 40).toString("utf8");
+            if (buf.length < 32) {
+              console.log("TOO_SMALL:" + buf.length);
+            } else if (magic === "feedfeed") {
+              console.log("JKS:" + buf.length);
+            } else if (magic === "cececece") {
+              console.log("JCEKS:" + buf.length);
+            } else if (buf[0] === 0x30) {
+              console.log("PKCS12:" + buf.length);
+            } else if (headAscii.includes("-----BEGIN") || /^[\x20-\x7e\r\n\t]+$/.test(headAscii)) {
+              console.log("TEXT_NOT_BINARY:" + buf.length);
+            } else {
+              console.log("UNRECOGNIZED:" + buf.length + ":" + magic);
+            }
+          ' "$KEYSTORE_PATH")
+
+          DIAG_KIND="${FILE_DIAG%%:*}"
+          DIAG_REST="${FILE_DIAG#*:}"
+          DIAG_SIZE="${DIAG_REST%%:*}"
+          echo "Decoded keystore size: ${DIAG_SIZE} bytes (header check: ${DIAG_KIND})."
+
+          if [ "$DIAG_KIND" = "TOO_SMALL" ]; then
+            echo "::error::Decoded keystore file is too small (${DIAG_SIZE} bytes) to be a valid JKS or PKCS12 keystore."
+            rm -f "$KEYSTORE_PATH"
+            exit 1
+          fi
+
+          if [ "$DIAG_KIND" = "TEXT_NOT_BINARY" ]; then
+            echo "::error::Decoded ANDROID_KEYSTORE_BASE64 appears to be plain text or PEM data rather than a binary JKS/PKCS12 keystore."
+            echo "Hint: verify the secret was not double-Base64-encoded or created from an exported certificate/text file."
+            rm -f "$KEYSTORE_PATH"
+            exit 1
+          fi
+
+          # 3. Run keytool -list without -alias across auto-detect, PKCS12, and JKS
+          #    so store password errors and format errors are diagnosed separately.
+          if [ "$DIAG_KIND" = "PKCS12" ]; then
+            PROBE_TYPES=("auto" "PKCS12" "JKS")
+          else
+            PROBE_TYPES=("auto" "JKS" "PKCS12")
+          fi
+
+          OPENED_TYPE=""
+          LIST_OUTPUT=""
+          SAW_PASSWORD_ERROR=0
+          PASSWORD_ERROR_TYPE=""
+          SAW_FORMAT_ERROR=0
+          LAST_KEYTOOL_ERR=""
+
+          for STORE_TYPE in "${PROBE_TYPES[@]}"; do
+            set +e
+            if [ "$STORE_TYPE" = "auto" ]; then
+              PROBE_OUT=$(keytool -list -keystore "$KEYSTORE_PATH" -storepass:env KEYSTORE_PASS 2>&1)
+              PROBE_RC=$?
+            else
+              PROBE_OUT=$(keytool -list -keystore "$KEYSTORE_PATH" -storetype "$STORE_TYPE" -storepass:env KEYSTORE_PASS 2>&1)
+              PROBE_RC=$?
+            fi
+            set -e
+
+            if [ "$PROBE_RC" -eq 0 ]; then
+              OPENED_TYPE="$STORE_TYPE"
+              LIST_OUTPUT="$PROBE_OUT"
+              break
+            fi
+
+            LAST_KEYTOOL_ERR=$(printf '%s' "$PROBE_OUT" | tr '\n' ' ' | head -c 300)
+            if printf '%s' "$PROBE_OUT" | grep -qiE 'password was incorrect|mac verify failed|Integrity check failed|PKCS12 key store mac invalid|Tag mismatch|Given final block not properly padded'; then
+              SAW_PASSWORD_ERROR=1
+              PASSWORD_ERROR_TYPE="$STORE_TYPE"
+            elif printf '%s' "$PROBE_OUT" | grep -qiE 'Unrecognized keystore format|Invalid keystore format|not a valid keystore|DerInputStream|Short read of DER length|parseAlgParameters|Input not an X\.509'; then
+              SAW_FORMAT_ERROR=1
+            fi
+          done
+
+          if [ -z "$OPENED_TYPE" ]; then
+            rm -f "$KEYSTORE_PATH"
+            if [ "$SAW_PASSWORD_ERROR" -eq 1 ]; then
+              echo "::error::Incorrect keystore store password: ANDROID_KEYSTORE_PASSWORD failed verification (detected format probe: ${PASSWORD_ERROR_TYPE})."
+              exit 1
+            elif [ "$SAW_FORMAT_ERROR" -eq 1 ] || [ "$DIAG_KIND" = "UNRECOGNIZED" ]; then
+              echo "::error::Invalid decoded keystore file or unsupported keystore format (probed auto-detect, JKS, and PKCS12)."
+              echo "Diagnostic detail: ${LAST_KEYTOOL_ERR:-unrecognized binary structure}"
+              exit 1
+            else
+              echo "::error::Failed to open release keystore with keytool: ${LAST_KEYTOOL_ERR:-unknown keytool error}."
+              exit 1
+            fi
+          fi
+
+          # 4. Parse actual aliases contained in the keystore (no passwords, no private keys)
+          ALIAS_DIAG=$(LIST_OUTPUT_ENV="$LIST_OUTPUT" node -e '
+            const raw = process.env.LIST_OUTPUT_ENV || "";
+            const lines = raw.split(/\r?\n/);
+            let ksType = "unknown";
+            const entries = [];
+            for (const line of lines) {
+              const typeMatch = line.match(/^Keystore type:\s*(.+)$/i);
+              if (typeMatch) {
+                ksType = typeMatch[1].trim();
+                continue;
+              }
+              const entryMatch = line.match(/^(.+?),\s+.+?,\s*(PrivateKeyEntry|SecretKeyEntry|trustedCertEntry),?\s*$/i);
+              if (entryMatch) {
+                entries.push({ alias: entryMatch[1], entryType: entryMatch[2] });
+              }
+            }
+            console.log(JSON.stringify({
+              keystoreType: ksType,
+              count: entries.length,
+              entries
+            }));
+          ')
+
+          KEYSTORE_TYPE_REPORTED=$(ALIAS_DIAG_ENV="$ALIAS_DIAG" node -e '
+            const d = JSON.parse(process.env.ALIAS_DIAG_ENV || "{}");
+            console.log(d.keystoreType || "unknown");
+          ')
+          ENTRY_COUNT=$(ALIAS_DIAG_ENV="$ALIAS_DIAG" node -e '
+            const d = JSON.parse(process.env.ALIAS_DIAG_ENV || "{}");
+            console.log(Number(d.count || 0));
+          ')
+          ALIASES_SUMMARY=$(ALIAS_DIAG_ENV="$ALIAS_DIAG" node -e '
+            const d = JSON.parse(process.env.ALIAS_DIAG_ENV || "{}");
+            const list = Array.isArray(d.entries) ? d.entries : [];
+            if (list.length === 0) {
+              console.log("(none)");
+            } else {
+              console.log(list.map((e) => e.alias + " (" + e.entryType + ")").join(", "));
+            }
+          ')
+
+          echo "Keystore opened successfully (detected format: ${KEYSTORE_TYPE_REPORTED}, probe: ${OPENED_TYPE}, entries: ${ENTRY_COUNT})."
+          echo "Keystore alias summary: ${ALIASES_SUMMARY}"
+
+          if [ "$ENTRY_COUNT" -eq 0 ]; then
+            echo "::error::The keystore is valid and opened, but contains 0 entries (no signing alias present)."
+            rm -f "$KEYSTORE_PATH"
+            exit 1
+          fi
+
+          # 5. Verify exact alias specified in ANDROID_KEY_ALIAS exists as a PrivateKeyEntry
+          set +e
+          if [ "$OPENED_TYPE" = "auto" ]; then
+            ALIAS_OUT=$(keytool -list -keystore "$KEYSTORE_PATH" -storepass:env KEYSTORE_PASS -alias "$KEY_ALIAS_VAL" 2>&1)
+            ALIAS_RC=$?
+          else
+            ALIAS_OUT=$(keytool -list -keystore "$KEYSTORE_PATH" -storetype "$OPENED_TYPE" -storepass:env KEYSTORE_PASS -alias "$KEY_ALIAS_VAL" 2>&1)
+            ALIAS_RC=$?
+          fi
+          set -e
+
+          if [ "$ALIAS_RC" -ne 0 ]; then
+            SANITIZED_ALIAS_ERR=$(printf '%s' "$ALIAS_OUT" | tr '\n' ' ' | head -c 240)
+            echo "::error::Missing or mismatched alias: ANDROID_KEY_ALIAS was not found in the keystore (format: ${KEYSTORE_TYPE_REPORTED})."
+            echo "Aliases contained in keystore: ${ALIASES_SUMMARY}"
+            if printf '%s' "$KEY_ALIAS_VAL" | grep -qE '^[[:space:]]|[[:space:]]$'; then
+              echo "Note: ANDROID_KEY_ALIAS appears to have leading or trailing whitespace."
+            fi
+            echo "keytool detail: ${SANITIZED_ALIAS_ERR}"
+            rm -f "$KEYSTORE_PATH"
+            exit 1
+          fi
+
+          if ! printf '%s' "$ALIAS_OUT" | grep -qE 'PrivateKeyEntry|keyEntry'; then
+            echo "::error::The requested alias exists in the keystore, but is not a PrivateKeyEntry (private signing key missing)."
+            echo "Aliases contained in keystore: ${ALIASES_SUMMARY}"
+            rm -f "$KEYSTORE_PATH"
+            exit 1
+          fi
 
           echo "ANDROID_KEYSTORE_FILE=${KEYSTORE_PATH}" >> "$GITHUB_ENV"
           echo "ANDROID_KEYSTORE_PASSWORD=${KEYSTORE_PASS}" >> "$GITHUB_ENV"
           echo "ANDROID_KEY_ALIAS=${KEY_ALIAS_VAL}" >> "$GITHUB_ENV"
           echo "ANDROID_KEY_PASSWORD=${KEY_PASS}" >> "$GITHUB_ENV"
-          echo "Verified permanent release signing keystore."
+          echo "Verified permanent release signing keystore (${KEYSTORE_TYPE_REPORTED})."
 
       - name: Build Signed Release APK & Play Store AAB
         run: |
@@ -182,7 +383,7 @@ jobs:
 
       - name: Clean Up Keystore File
         if: always()
-        run: rm -f /tmp/halaba-release.jks
+        run: rm -f /tmp/halaba-release.jks /tmp/halaba-b64.err
 
       - name: Prepare APK, AAB & Release Metadata
         env:
