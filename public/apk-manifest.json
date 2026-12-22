@@ -1,12 +1,12 @@
 {
-  "version": "v1.0.30",
-  "versionCode": 30,
+  "version": "v1.0.33",
+  "versionCode": 33,
   "fileName": "HalabaCityFC-v1.0-release.apk",
-  "downloadUrl": "https://github.com/Abdmalik0/halaba-fc/releases/download/v1.0.30/HalabaCityFC-v1.0-release.apk",
-  "githubReleaseUrl": "https://github.com/Abdmalik0/halaba-fc/releases/download/v1.0.30/HalabaCityFC-v1.0-release.apk",
+  "downloadUrl": "https://github.com/Abdmalik0/halaba-fc/releases/download/v1.0.33/HalabaCityFC-v1.0-release.apk",
+  "githubReleaseUrl": "https://github.com/Abdmalik0/halaba-fc/releases/download/v1.0.33/HalabaCityFC-v1.0-release.apk",
   "signed": true,
   "buildType": "release",
-  "sizeBytes": 19925372,
-  "sizeFormatted": "19.0 MB",
-  "publishedAt": "2026-12-19T01:28:24Z"
+  "sizeBytes": 39179125,
+  "sizeFormatted": "37.4 MB",
+  "publishedAt": "2026-12-22T23:22:03Z"
 }
