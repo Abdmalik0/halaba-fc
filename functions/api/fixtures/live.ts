@@ -10,6 +10,7 @@ import { withPublicEdgeCache } from '../../../cf-lib/cache';
 import { enforceApiRateLimit } from '../../../cf-lib/rateLimit';
 import {
   fetchOfficialHalabaFixtures,
+  isSupersededLegacyFixture,
   MatchFixtureRecord,
   toProxiedBadgeUrl,
 } from '../../../cf-lib/sportsdb';
@@ -64,7 +65,7 @@ async function readD1SeedMatches(context?: PagesContext): Promise<MatchFixtureRe
           ? statusRaw
           : 'UPCOMING';
 
-      seeded.push({
+      const seedRecord: MatchFixtureRecord = {
         id: String(row.id || ''),
         competition: String(row.competition || 'ETHIOPIAN_PREMIER_LEAGUE'),
         competitionName: String(row.competition_name || 'Ethiopian Premier League'),
@@ -81,7 +82,10 @@ async function readD1SeedMatches(context?: PagesContext): Promise<MatchFixtureRe
         ...(row.attendance ? { attendance: String(row.attendance) } : {}),
         ...(row.referee ? { referee: String(row.referee) } : {}),
         ...(row.summary ? { summary: String(row.summary) } : {}),
-      });
+      };
+      if (!isSupersededLegacyFixture(seedRecord)) {
+        seeded.push(seedRecord);
+      }
     }
     return seeded;
   } catch {

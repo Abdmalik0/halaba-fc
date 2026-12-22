@@ -430,6 +430,47 @@ export function mergeMatchesPreservingCustom(
   return { merged, toSync };
 }
 
+const SUPERSEDED_LEGACY_FIXTURES: Record<string, { homeId: string; awayId: string }> = {
+  'm-epl-rd10': { homeId: 'insurance', awayId: 'halaba' },
+  'm-epl-rd11': { homeId: 'halaba', awayId: 'adama' },
+  'm-epl-rd12': { homeId: 'sidama', awayId: 'halaba' },
+  'm-epl-rd13': { homeId: 'halaba', awayId: 'hawassa' },
+  'm-epl-rd14': { homeId: 'defence', awayId: 'halaba' },
+  'm-epl-rd15': { homeId: 'halaba', awayId: 'shaggar' },
+  'm-epl-rd16': { homeId: 'negelle', awayId: 'halaba' },
+  'm-epl-rd17': { homeId: 'halaba', awayId: 'gamochencha' },
+};
+
+const BASELINE_MATCHES_BY_ID = new Map<string, Match>(initialMatches.map((m) => [m.id, m]));
+
+function isSupersededLegacyMatch(match: Match): boolean {
+  const legacy = SUPERSEDED_LEGACY_FIXTURES[match.id];
+  if (!legacy) return false;
+  if (match.status === 'FINISHED' || match.status === 'LIVE' || match.status === 'POSTPONED') {
+    return false;
+  }
+  const hasValidScore =
+    match.score &&
+    typeof match.score.home === 'number' &&
+    Number.isFinite(match.score.home) &&
+    typeof match.score.away === 'number' &&
+    Number.isFinite(match.score.away);
+  if (hasValidScore) return false;
+  const homeId = normalizeEplTeamId(match.homeTeam?.id, match.homeTeam?.name);
+  const awayId = normalizeEplTeamId(match.awayTeam?.id, match.awayTeam?.name);
+  return homeId === legacy.homeId && awayId === legacy.awayId;
+}
+
+function replaceSupersededMatchesWithBaseline(matches: Match[]): Match[] {
+  const next = matches.map((m) => {
+    if (!isSupersededLegacyMatch(m)) return m;
+    const baseline = BASELINE_MATCHES_BY_ID.get(m.id);
+    return baseline ? { ...baseline } : m;
+  });
+  next.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+  return next;
+}
+
 const CANONICAL_TEAM_NAMES: Record<string, string> = {
   cbe_sa: 'Ethiopia Nigd Bank (CBE SA)',
   halaba: 'Halaba Ketema (በርበሬዎቹ)',
@@ -1063,10 +1104,11 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     if (liveMatches.length > 0) {
       d1MatchesRef.current = liveMatches;
+      const sanitizedD1 = replaceSupersededMatchesWithBaseline(liveMatches);
       const mergedD1 =
         latestLiveFixturesRef.current && latestLiveFixturesRef.current.length > 0
-          ? mergeMatchesPreservingCustom(liveMatches, latestLiveFixturesRef.current).merged
-          : liveMatches;
+          ? mergeMatchesPreservingCustom(sanitizedD1, latestLiveFixturesRef.current).merged
+          : sanitizedD1;
 
       // Avoid intermediate stale-D1 flicker while syncNow is concurrently fetching /api/fixtures/live
       if (!inFlightSyncRef.current) {
@@ -3600,12 +3642,13 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
         console.warn('League fixtures sync notice:', fErr);
       }
 
-      // If /api/fixtures/live returned no update (e.g. offline/fallback), ensure loaded D1 matches are committed
+      // If /api/fixtures/live returned no update (e.g. offline/fallback), commit sanitized D1 matches without letting superseded legacy rows overwrite baseline
       if (!appliedLiveFixtures && d1MatchesRef.current && d1MatchesRef.current.length > 0) {
+        const sanitizedD1 = replaceSupersededMatchesWithBaseline(d1MatchesRef.current);
         const fallbackMerged =
           latestLiveFixturesRef.current && latestLiveFixturesRef.current.length > 0
-            ? mergeMatchesPreservingCustom(d1MatchesRef.current, latestLiveFixturesRef.current).merged
-            : d1MatchesRef.current;
+            ? mergeMatchesPreservingCustom(sanitizedD1, latestLiveFixturesRef.current).merged
+            : sanitizedD1;
         matchesRef.current = fallbackMerged;
         setMatches(fallbackMerged);
         safeWriteStorage(STORAGE_KEYS.MATCHES, JSON.stringify(fallbackMerged));

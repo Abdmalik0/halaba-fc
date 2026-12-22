@@ -1214,6 +1214,36 @@ function sleepMs(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+const SUPERSEDED_LEGACY_FIXTURES: Record<string, { homeId: string; awayId: string }> = {
+  'm-epl-rd10': { homeId: 'insurance', awayId: 'halaba' },
+  'm-epl-rd11': { homeId: 'halaba', awayId: 'adama' },
+  'm-epl-rd12': { homeId: 'sidama', awayId: 'halaba' },
+  'm-epl-rd13': { homeId: 'halaba', awayId: 'hawassa' },
+  'm-epl-rd14': { homeId: 'defence', awayId: 'halaba' },
+  'm-epl-rd15': { homeId: 'halaba', awayId: 'shaggar' },
+  'm-epl-rd16': { homeId: 'negelle', awayId: 'halaba' },
+  'm-epl-rd17': { homeId: 'halaba', awayId: 'gamochencha' },
+};
+
+/**
+ * Identifies pre-correction legacy fixture seeds that are still UPCOMING without scores.
+ * Legitimate FINISHED/LIVE/POSTPONED records, scored matches, and admin edits with
+ * updated opponents are never treated as superseded.
+ */
+export function isSupersededLegacyFixture(match: MatchFixtureRecord): boolean {
+  const legacy = SUPERSEDED_LEGACY_FIXTURES[match.id];
+  if (!legacy) return false;
+  if (match.status === 'FINISHED' || match.status === 'LIVE' || match.status === 'POSTPONED') {
+    return false;
+  }
+  if (hasValidFixtureScore(match.score)) {
+    return false;
+  }
+  const homeId = normalizeEplId(match.homeTeam?.name || '', match.homeTeam?.id);
+  const awayId = normalizeEplId(match.awayTeam?.name || '', match.awayTeam?.id);
+  return homeId === legacy.homeId && awayId === legacy.awayId;
+}
+
 export async function fetchOfficialHalabaFixtures(options?: {
   season?: string;
   nowMs?: number;
@@ -1231,6 +1261,7 @@ export async function fetchOfficialHalabaFixtures(options?: {
   if (Array.isArray(options?.seedMatches)) {
     for (const seed of options.seedMatches) {
       if (!seed || !seed.id || !isHalabaFixtureRecord(seed)) continue;
+      if (isSupersededLegacyFixture(seed)) continue;
       const existing = fixturesMap.get(seed.id);
       if (!existing) {
         fixturesMap.set(seed.id, { ...seed });
