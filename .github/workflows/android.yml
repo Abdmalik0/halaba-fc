@@ -489,18 +489,23 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          MAX_ATTEMPTS=3
+          MAX_ATTEMPTS=5
           SYNCED=0
 
           for ATTEMPT in $(seq 1 "$MAX_ATTEMPTS"); do
             echo "Sync attempt ${ATTEMPT}/${MAX_ATTEMPTS}: fetching latest origin/main..."
             if [ -d "$SYNC_DIR" ]; then
-              git -C "$REPO_ROOT" worktree remove "$SYNC_DIR" >/dev/null 2>&1 || rm -rf "$SYNC_DIR"
+              git -C "$REPO_ROOT" worktree remove --force "$SYNC_DIR" >/dev/null 2>&1 || rm -rf "$SYNC_DIR"
               git -C "$REPO_ROOT" worktree prune >/dev/null 2>&1 || true
             fi
 
-            git fetch origin main
-            git worktree add --detach "$SYNC_DIR" origin/main
+            # Explicitly update refs/remotes/origin/main (bare `git fetch origin main` only updates FETCH_HEAD
+            # under single-ref/detached checkout configs, which left retries pinned to a stale origin/main).
+            git -C "$REPO_ROOT" fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+            BASE_SHA=$(git -C "$REPO_ROOT" rev-parse refs/remotes/origin/main)
+            echo "Using latest origin/main base commit: ${BASE_SHA}"
+
+            git -C "$REPO_ROOT" worktree add --detach "$SYNC_DIR" "$BASE_SHA"
 
             DECISION=$(node -e '
               const fs = require("fs");
@@ -568,7 +573,7 @@ jobs:
             cp "$APK_TMP" "$SYNC_DIR/public/HalabaCityFC-v1.0-release.apk"
             cp "$MANIFEST_TMP" "$SYNC_DIR/public/apk-manifest.json"
 
-            git -C "$SYNC_DIR" add public/HalabaCityFC-v1.0-release.apk public/apk-manifest.json
+            git -C "$SYNC_DIR" add -- public/HalabaCityFC-v1.0-release.apk public/apk-manifest.json
 
             if git -C "$SYNC_DIR" diff --cached --quiet; then
               echo "No staged release changes to commit on origin/main."
@@ -576,7 +581,11 @@ jobs:
               break
             fi
 
+            echo "Staged release files:"
+            git -C "$SYNC_DIR" diff --cached --name-only
+
             git -C "$SYNC_DIR" commit -m "chore(android): publish latest signed APK & AAB ${VERSION_TAG} [skip ci]"
+            COMMIT_SHA=$(git -C "$SYNC_DIR" rev-parse HEAD)
 
             set +e
             git -C "$SYNC_DIR" push origin HEAD:refs/heads/main 2>"$PUSH_ERR_LOG"
@@ -584,15 +593,16 @@ jobs:
             set -e
 
             if [ "$PUSH_RC" -eq 0 ]; then
-              echo "Successfully pushed signed APK & manifest (${VERSION_TAG}) to origin/main."
+              echo "Successfully pushed release commit ${COMMIT_SHA} (parent ${BASE_SHA}) for ${VERSION_TAG} to origin/main."
               SYNCED=1
               break
             fi
 
-            PUSH_ERR=$(tr '\n' ' ' < "$PUSH_ERR_LOG" | head -c 300)
-            if printf '%s' "$PUSH_ERR" | grep -qiE 'non-fast-forward|fetch first|rejected'; then
-              echo "::warning::Push rejected due to concurrent update on origin/main (${PUSH_ERR}). Retrying on fresh origin/main..."
-              sleep 2
+            PUSH_ERR=$(tr '\n' ' ' < "$PUSH_ERR_LOG" | head -c 400)
+            if printf '%s' "$PUSH_ERR" | grep -qiE 'non-fast-forward|fetch first|cannot lock ref|stale info|tip of your current branch is behind'; then
+              BACKOFF_SECS=$((ATTEMPT * 2))
+              echo "::warning::Push rejected due to concurrent update on origin/main (${PUSH_ERR}). Fetching latest origin/main and retrying in ${BACKOFF_SECS}s..."
+              sleep "$BACKOFF_SECS"
               continue
             fi
 
@@ -604,4 +614,3 @@ jobs:
             echo "::error::Unable to synchronize signed APK & manifest to origin/main after ${MAX_ATTEMPTS} attempts."
             exit 1
           fi
-
