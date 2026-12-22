@@ -272,6 +272,7 @@ try {
     localStorage.removeItem('halaba_official_epl_standings_v3');
     localStorage.removeItem('halaba_official_epl_standings_v2');
     localStorage.removeItem('halaba_official_epl_standings');
+    localStorage.removeItem('halaba_matches_epl_2026_27_v21');
     localStorage.removeItem('halaba_matches_epl_2026_27_v19');
     localStorage.removeItem('halaba_matches_epl_2026_27_v18');
     localStorage.removeItem('halaba_standings_epl_2026_27');
@@ -526,7 +527,7 @@ export function normalizeStandingsScopeRows(
 const STORAGE_KEYS = {
   LANG: 'halaba_lang',
   CLUB: 'halaba_club_info_epl_26_27_v2',
-  MATCHES: 'halaba_matches_epl_2026_27_v21',
+  MATCHES: 'halaba_matches_epl_2026_27_v22',
   STANDINGS: 'halaba_official_epl_standings_v29_all18_rd9',
   NEWS: 'halaba_news_epl_2026_27',
   PLAYERS: 'halaba_players',

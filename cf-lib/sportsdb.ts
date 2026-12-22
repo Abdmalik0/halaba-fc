@@ -995,30 +995,34 @@ export const BASELINE_HALABA_MATCHES: MatchFixtureRecord[] = [
     venue: 'Addis Ababa Stadium',
     homeTeam: { id: 'cbe_sa', name: 'Ethiopia Nigd Bank (CBE SA)', isHalaba: false },
     awayTeam: { id: 'halaba', name: 'Halaba Ketema (በርበሬዎቹ)', isHalaba: true },
-    status: 'UPCOMING',
+    status: 'FINISHED',
+    score: { home: 1, away: 0 },
     round: 'Round 9',
+    summary: 'Ethiopia Nigd Bank (CBE SA) 1 - 0 Halaba Ketema (2026-12-11) — Ethiopian Premier League Round 9.',
   },
   {
     id: 'm-epl-rd10',
     competition: 'ETHIOPIAN_PREMIER_LEAGUE',
     competitionName: 'Ethiopian Premier League',
-    date: '2026-12-19',
-    kickoffTime: '15:00',
+    date: '2026-12-20',
+    kickoffTime: '15:30',
     venue: 'Addis Ababa Stadium',
-    homeTeam: { id: 'insurance', name: 'Ethiopian Medhin (Insurance)', isHalaba: false },
-    awayTeam: { id: 'halaba', name: 'Halaba Ketema', isHalaba: true },
-    status: 'UPCOMING',
+    homeTeam: { id: 'defence', name: 'Mechal (Defence Force)', isHalaba: false },
+    awayTeam: { id: 'halaba', name: 'Halaba Ketema (በርበሬዎቹ)', isHalaba: true },
+    status: 'FINISHED',
+    score: { home: 1, away: 1 },
     round: 'Round 10',
+    summary: 'Mechal (Defence Force) 1 - 1 Halaba Ketema (2026-12-20) — Ethiopian Premier League Round 10.',
   },
   {
     id: 'm-epl-rd11',
     competition: 'ETHIOPIAN_PREMIER_LEAGUE',
     competitionName: 'Ethiopian Premier League',
-    date: '2026-12-26',
-    kickoffTime: '15:00',
-    venue: 'Halaba Stadium, Halaba Kulito',
-    homeTeam: { id: 'halaba', name: 'Halaba Ketema', isHalaba: true },
-    awayTeam: { id: 'adama', name: 'Adama Kenema SC', isHalaba: false },
+    date: '2026-12-28',
+    kickoffTime: '15:30',
+    venue: 'Addis Ababa Stadium',
+    homeTeam: { id: 'insurance', name: 'Ethiopian Medhin (Insurance)', isHalaba: false },
+    awayTeam: { id: 'halaba', name: 'Halaba Ketema (በርበሬዎቹ)', isHalaba: true },
     status: 'UPCOMING',
     round: 'Round 11',
   },
@@ -1026,11 +1030,11 @@ export const BASELINE_HALABA_MATCHES: MatchFixtureRecord[] = [
     id: 'm-epl-rd12',
     competition: 'ETHIOPIAN_PREMIER_LEAGUE',
     competitionName: 'Ethiopian Premier League',
-    date: '2027-01-02',
-    kickoffTime: '15:00',
-    venue: 'Hawassa University Stadium',
-    homeTeam: { id: 'sidama', name: 'Sidama Coffee SC', isHalaba: false },
-    awayTeam: { id: 'halaba', name: 'Halaba Ketema', isHalaba: true },
+    date: '2027-01-01',
+    kickoffTime: '16:00',
+    venue: 'Halaba Stadium, Halaba Kulito',
+    homeTeam: { id: 'halaba', name: 'Halaba Ketema (በርበሬዎቹ)', isHalaba: true },
+    awayTeam: { id: 'hawassa', name: 'Hawassa Kenema SC', isHalaba: false },
     status: 'UPCOMING',
     round: 'Round 12',
   },
@@ -1038,11 +1042,11 @@ export const BASELINE_HALABA_MATCHES: MatchFixtureRecord[] = [
     id: 'm-epl-rd13',
     competition: 'ETHIOPIAN_PREMIER_LEAGUE',
     competitionName: 'Ethiopian Premier League',
-    date: '2027-01-09',
-    kickoffTime: '15:00',
+    date: '2027-01-08',
+    kickoffTime: '16:00',
     venue: 'Halaba Stadium, Halaba Kulito',
-    homeTeam: { id: 'halaba', name: 'Halaba Ketema', isHalaba: true },
-    awayTeam: { id: 'hawassa', name: 'Hawassa Kenema SC', isHalaba: false },
+    homeTeam: { id: 'halaba', name: 'Halaba Ketema (በርበሬዎቹ)', isHalaba: true },
+    awayTeam: { id: 'gamochencha', name: 'Gamo Chencha', isHalaba: false },
     status: 'UPCOMING',
     round: 'Round 13',
   },
@@ -1050,11 +1054,11 @@ export const BASELINE_HALABA_MATCHES: MatchFixtureRecord[] = [
     id: 'm-epl-rd14',
     competition: 'ETHIOPIAN_PREMIER_LEAGUE',
     competitionName: 'Ethiopian Premier League',
-    date: '2027-01-16',
-    kickoffTime: '15:00',
-    venue: 'Addis Ababa Stadium',
-    homeTeam: { id: 'defence', name: 'Mechal (Defence Force)', isHalaba: false },
-    awayTeam: { id: 'halaba', name: 'Halaba Ketema', isHalaba: true },
+    date: '2027-01-15',
+    kickoffTime: '16:00',
+    venue: 'Halaba Stadium, Halaba Kulito',
+    homeTeam: { id: 'halaba', name: 'Halaba Ketema (በርበሬዎቹ)', isHalaba: true },
+    awayTeam: { id: 'sidama', name: 'Sidama Coffee SC', isHalaba: false },
     status: 'UPCOMING',
     round: 'Round 14',
   },
@@ -1064,9 +1068,9 @@ export const BASELINE_HALABA_MATCHES: MatchFixtureRecord[] = [
     competitionName: 'Ethiopian Premier League',
     date: '2027-01-23',
     kickoffTime: '15:00',
-    venue: 'Halaba Stadium, Halaba Kulito',
-    homeTeam: { id: 'halaba', name: 'Halaba Ketema', isHalaba: true },
-    awayTeam: { id: 'shaggar', name: 'Shaggar City FC', isHalaba: false },
+    venue: 'Hawassa University Stadium',
+    homeTeam: { id: 'shaggar', name: 'Shaggar City FC', isHalaba: false },
+    awayTeam: { id: 'halaba', name: 'Halaba Ketema (በርበሬዎቹ)', isHalaba: true },
     status: 'UPCOMING',
     round: 'Round 15',
   },
@@ -1075,10 +1079,10 @@ export const BASELINE_HALABA_MATCHES: MatchFixtureRecord[] = [
     competition: 'ETHIOPIAN_PREMIER_LEAGUE',
     competitionName: 'Ethiopian Premier League',
     date: '2027-01-30',
-    kickoffTime: '15:00',
-    venue: 'Hawassa University Stadium',
-    homeTeam: { id: 'negelle', name: 'Negelle Arsi FC', isHalaba: false },
-    awayTeam: { id: 'halaba', name: 'Halaba Ketema', isHalaba: true },
+    kickoffTime: '18:00',
+    venue: 'Adama Science and Technology University Stadium',
+    homeTeam: { id: 'adama', name: 'Adama Kenema SC', isHalaba: false },
+    awayTeam: { id: 'halaba', name: 'Halaba Ketema (በርበሬዎቹ)', isHalaba: true },
     status: 'UPCOMING',
     round: 'Round 16',
   },
@@ -1087,10 +1091,10 @@ export const BASELINE_HALABA_MATCHES: MatchFixtureRecord[] = [
     competition: 'ETHIOPIAN_PREMIER_LEAGUE',
     competitionName: 'Ethiopian Premier League',
     date: '2027-02-06',
-    kickoffTime: '15:00',
-    venue: 'Halaba Stadium, Halaba Kulito',
-    homeTeam: { id: 'halaba', name: 'Halaba Ketema', isHalaba: true },
-    awayTeam: { id: 'gamochencha', name: 'Gamo Chencha', isHalaba: false },
+    kickoffTime: '16:00',
+    venue: 'Hawassa University Stadium',
+    homeTeam: { id: 'negelle', name: 'Negelle Arsi FC', isHalaba: false },
+    awayTeam: { id: 'halaba', name: 'Halaba Ketema (በርበሬዎቹ)', isHalaba: true },
     status: 'UPCOMING',
     round: 'Round 17',
   },
@@ -1234,11 +1238,20 @@ export async function fetchOfficialHalabaFixtures(options?: {
       }
       const seedFinishedWithScore = seed.status === 'FINISHED' && hasValidFixtureScore(seed.score);
       const existingFinishedWithScore = existing.status === 'FINISHED' && hasValidFixtureScore(existing.score);
+      if (existingFinishedWithScore && !seedFinishedWithScore) {
+        fixturesMap.set(seed.id, {
+          ...existing,
+          scorers: existing.scorers && existing.scorers.length > 0 ? existing.scorers : seed.scorers,
+          halftimeScore: existing.halftimeScore ?? seed.halftimeScore,
+          attendance: existing.attendance || seed.attendance,
+          referee: existing.referee || seed.referee,
+          summary: existing.summary || seed.summary,
+        });
+        continue;
+      }
       fixturesMap.set(seed.id, {
         ...existing,
         ...seed,
-        status: existingFinishedWithScore && !seedFinishedWithScore ? existing.status : seed.status,
-        score: existingFinishedWithScore && !seedFinishedWithScore ? existing.score : seed.score ?? existing.score,
         scorers: seed.scorers && seed.scorers.length > 0 ? seed.scorers : existing.scorers,
         halftimeScore: seed.halftimeScore ?? existing.halftimeScore,
         attendance: seed.attendance || existing.attendance,
@@ -1262,7 +1275,16 @@ export async function fetchOfficialHalabaFixtures(options?: {
     const awayTeam = normalizeHalabaFixtureTeam(String(e.strAwayTeam || ''), e.idAwayTeam);
 
     const parsedState = parseSportsDbMatchStatus(e, nowMs);
-    const authoritativeVenue = resolveAuthoritativeEplVenue(homeTeam.id, e.strVenue, existing?.venue);
+    const teamsChanged = Boolean(
+      existing &&
+        (normalizeEplId(existing.homeTeam?.name || '', existing.homeTeam?.id) !== homeTeam.id ||
+          normalizeEplId(existing.awayTeam?.name || '', existing.awayTeam?.id) !== awayTeam.id)
+    );
+    const authoritativeVenue = resolveAuthoritativeEplVenue(
+      homeTeam.id,
+      e.strVenue,
+      existing && !teamsChanged ? existing.venue : undefined
+    );
     const matchDate = String(e.dateEvent || existing?.date || '');
 
     const transitionedToFinished =
@@ -1275,9 +1297,10 @@ export async function fetchOfficialHalabaFixtures(options?: {
         ? `${homeTeam.name.replace(' (በርበሬዎቹ)', '')} ${parsedState.score!.home} - ${parsedState.score!.away} ${awayTeam.name.replace(' (በርበሬዎቹ)', '')}${matchDate ? ` (${matchDate})` : ''} — Ethiopian Premier League${validRound ? ` Round ${validRound}` : ''}.`
         : `${homeTeam.name} vs ${awayTeam.name} in Ethiopian Premier League${validRound ? ` Round ${validRound}` : ''}`;
 
-    const mergedSummary = transitionedToFinished
-      ? generatedSummary
-      : existing?.summary || generatedSummary;
+    const mergedSummary =
+      transitionedToFinished || teamsChanged
+        ? generatedSummary
+        : existing?.summary || generatedSummary;
 
     fixturesMap.set(matchKey, {
       ...(existing || {}),
@@ -1409,6 +1432,14 @@ export async function fetchOfficialHalabaFixtures(options?: {
       if (!finishedRoundSet.has(nextRoundNum) && (!nextFixture || nextFixture.date <= todayIso)) {
         candidateRounds.add(nextRoundNum);
       }
+      // Also probe upcoming rounds after nextRoundNum so future fixtures stay aligned
+      // with the live league schedule even if baseline or D1 seeds are outdated.
+      const maxUpcomingProbe = Math.min(34, Math.max(highestKnownRound, nextRoundNum + 6));
+      for (let r = nextRoundNum + 1; r <= maxUpcomingProbe; r++) {
+        if (!finishedRoundSet.has(r)) {
+          candidateRounds.add(r);
+        }
+      }
     } else if (highestFinishedRound + 1 <= 34) {
       // Upstream eventsnext returned nothing: inspect the next un-finished round(s)
       const nextProbe = Math.max(8, highestFinishedRound + 1);
@@ -1420,16 +1451,15 @@ export async function fetchOfficialHalabaFixtures(options?: {
     }
 
     // Prioritize most recent rounds first (descending) so Latest Result is always updated first,
-    // including any completed rounds (e.g., Rounds 18+) preceding nextRoundNum.
-    const maxKnownOrPreNext = nextRoundNum !== null ? Math.max(highestKnownRound, nextRoundNum) : highestKnownRound;
+    // followed by upcoming rounds in ascending order so schedule updates propagate cleanly.
     const orderedRecentRounds = Array.from(candidateRounds)
-      .filter((r) => r <= maxKnownOrPreNext)
+      .filter((r) => (nextRoundNum !== null ? r <= nextRoundNum : r <= highestKnownRound))
       .sort((a, b) => b - a);
-    const orderedProbeRounds = Array.from(candidateRounds)
-      .filter((r) => r > maxKnownOrPreNext)
+    const orderedUpcomingRounds = Array.from(candidateRounds)
+      .filter((r) => (nextRoundNum !== null ? r > nextRoundNum : r > highestKnownRound))
       .sort((a, b) => a - b);
 
-    const roundsQueue = [...orderedRecentRounds, ...orderedProbeRounds].slice(0, 6);
+    const roundsQueue = [...orderedRecentRounds, ...orderedUpcomingRounds].slice(0, 8);
 
     let madeUpstreamCall = false;
     for (const r of roundsQueue) {
@@ -1448,8 +1478,11 @@ export async function fetchOfficialHalabaFixtures(options?: {
       if (halabaRoundEvents.length > 0) {
         liveFixturesFetched = true;
         halabaRoundEvents.forEach((ev: any) => mergeSportsDbEvent(ev));
-      } else if (r > highestKnownRound) {
-        // Stop probing higher unknown rounds once upstream returns no events
+      } else if (
+        roundRes.events.length === 0 &&
+        (nextRoundNum !== null ? r > nextRoundNum : r > highestKnownRound)
+      ) {
+        // Stop probing higher future rounds once upstream returns no events
         break;
       }
     }
