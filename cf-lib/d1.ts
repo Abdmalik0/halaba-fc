@@ -51,6 +51,8 @@ const PRODUCTION_ALLOWED_ORIGIN_PATTERNS: RegExp[] = [
   /^https:\/\/([a-z0-9-]+\.)?halaba-fc\.pages\.dev$/i,
   /^https:\/\/halaba-fc\.pages\.dev$/i,
   /^https:\/\/abdmalik0\.github\.io$/i,
+  // Capacitor Android uses androidScheme: 'https'.
+  /^https:\/\/localhost$/i,
   /^capacitor:\/\/localhost$/i,
   /^ionic:\/\/localhost$/i,
 ];
