@@ -5,6 +5,7 @@
  */
 
 import { CloudflareEnv, D1Database, ensureDb, errorResponse, getAuthenticatedCorsHeaders } from './d1';
+import { adminSessionExpiresAt } from './adminSession';
 import { SALES_TOKEN_PREFIX, authenticateSalesBearerToken } from './salesAuth';
 
 const DEFAULT_FIREBASE_PROJECT_ID = 'halabafc';
@@ -213,15 +214,13 @@ export async function verifyFirebaseIdToken(
   const email = typeof payload.email === 'string' ? payload.email.toLowerCase().trim() : null;
   const emailVerified = payload.email_verified === true;
 
-  return {
-    ok: true,
-    user: {
-      uid: payload.sub,
-      email,
-      emailVerified,
-      claims: payload,
-    },
-  };
+  const user: VerifiedFirebaseUser = { uid: payload.sub, email, emailVerified, claims: payload };
+  // Both Pages Functions and Express use this verifier. Apply only to admins,
+  // after signature verification; refreshing an ID token cannot extend auth_time.
+  if (isAuthorizedClubAdmin(user, env) && adminSessionExpiresAt(payload.auth_time) === null) {
+    return { ok: false, reason: 'Administrator session expired. Please sign in again.' };
+  }
+  return { ok: true, user };
 }
 
 export function isAuthorizedClubAdmin(user: VerifiedFirebaseUser, env?: CloudflareEnv): boolean {

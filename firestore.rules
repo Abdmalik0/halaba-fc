@@ -16,7 +16,11 @@ service cloud.firestore {
     // 2. Verified record in /admins/{uid} collection
     // 3. Fallback check for the club's authorized administrator accounts
     function isAdmin() {
-      return isAuthenticated() && (
+      return isAuthenticated() &&
+        ('auth_time' in request.auth.token) &&
+        request.auth.token.auth_time is int &&
+        request.time.toMillis() < (request.auth.token.auth_time + 600) * 1000 &&
+        (
         request.auth.token.admin == true ||
         request.auth.token.role == 'admin' ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||

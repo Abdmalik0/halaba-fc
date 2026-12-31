@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import type { User } from 'firebase/auth';
+import { adminSessionExpiresAt } from '../../cf-lib/adminSession';
 import {
   apiFetchJson,
   adminApiFetchJson,
@@ -764,15 +765,16 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
   const authUnsubscribeRef = useRef<(() => void) | null>(null);
   const authInitializedRef = useRef<boolean>(false);
+  const [adminExpiresAt, setAdminExpiresAt] = useState<number | null>(null);
 
   // Helper to securely verify if a Firebase user has official club administrator rights
-  const verifyAdminPrivileges = async (user: User | null): Promise<boolean> => {
-    if (!user) return false;
+  const verifyAdminPrivileges = async (user: User | null): Promise<{ isAdmin: boolean; expiresAt: number | null }> => {
+    if (!user) return { isAdmin: false, expiresAt: null };
     try {
       // 1. Primary check: Firebase Authentication custom claims (official standard)
       const tokenResult = await user.getIdTokenResult(true);
       if (tokenResult.claims.admin === true || tokenResult.claims.role === 'admin') {
-        return true;
+        return { isAdmin: true, expiresAt: adminSessionExpiresAt(tokenResult.claims.auth_time) };
       }
 
       // 2. Fallback check: Preserves existing authorized administrator accounts
@@ -783,13 +785,13 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ];
       const userEmail = (user.email || '').toLowerCase().trim();
       if (userEmail && authorizedAdminEmails.includes(userEmail)) {
-        return true;
+        return { isAdmin: true, expiresAt: adminSessionExpiresAt(tokenResult.claims.auth_time) };
       }
 
-      return false;
+      return { isAdmin: false, expiresAt: null };
     } catch (err) {
       console.warn('[ClubContext] Error verifying admin privileges:', err);
-      return false;
+      return { isAdmin: false, expiresAt: null };
     }
   };
 
@@ -809,7 +811,7 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     (async () => {
       try {
-        const [{ auth }, { onAuthStateChanged }] = await Promise.all([
+        const [{ auth }, { onAuthStateChanged, signOut }] = await Promise.all([
           loadFirebaseModule(),
           loadAuthModule(),
         ]);
@@ -817,17 +819,30 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const unsubscribe = onAuthStateChanged(auth, async (user) => {
           setIsAuthChecking(true);
           if (user) {
-            setAdminUser(user);
-            const hasAdminRole = await verifyAdminPrivileges(user);
-            if (hasAdminRole) {
+            const session = await verifyAdminPrivileges(user);
+            // Ignore stale asynchronous results from a previous signed-in user.
+            if (auth.currentUser !== user) return;
+            if (session.isAdmin && session.expiresAt === null) {
+              setAdminUser(null);
+              setIsAdminLoggedIn(false);
+              setAdminUsername(null);
+              setAdminExpiresAt(null);
+              try { localStorage.removeItem(STORAGE_KEYS.ADMIN_AUTH); } catch { /* ignore */ }
+              await signOut(auth).catch(() => {});
+            } else if (session.isAdmin) {
+              setAdminUser(user);
+              setAdminExpiresAt(session.expiresAt);
               setIsAdminLoggedIn(true);
               setAdminUsername(user.displayName || user.email || 'Admin');
             } else {
+              setAdminUser(user);
+              setAdminExpiresAt(null);
               // Normal authenticated user (not an administrator)
               setIsAdminLoggedIn(false);
               setAdminUsername(null);
             }
           } else {
+            setAdminExpiresAt(null);
             setAdminUser(null);
             setIsAdminLoggedIn(false);
             setAdminUsername(null);
@@ -867,15 +882,25 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     try {
-      const [{ auth }, { signInWithEmailAndPassword }] = await Promise.all([
+      const [{ auth }, { signInWithEmailAndPassword, signOut }] = await Promise.all([
         loadFirebaseModule(),
         loadAuthModule(),
       ]);
       const userCredential = await signInWithEmailAndPassword(auth, cleanEmail, pass);
       const user = userCredential.user;
-      const hasAdminRole = await verifyAdminPrivileges(user);
+      const session = await verifyAdminPrivileges(user);
+      if (auth.currentUser !== user) {
+        return { success: false, error: 'Administrator session ended. Please sign in again.' };
+      }
+      if (session.isAdmin && session.expiresAt === null) {
+        setAdminUser(null);
+        setIsAdminLoggedIn(false);
+        setAdminExpiresAt(null);
+        await signOut(auth).catch(() => {});
+        return { success: false, error: 'Administrator session expired. Please sign in again.' };
+      }
 
-      if (!hasAdminRole) {
+      if (!session.isAdmin) {
         // Authenticated with Firebase, but lacks administrator privileges!
         // Prevent unauthorized dashboard access and alert the user
         setAdminUser(user);
@@ -892,6 +917,7 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } catch {
         // ignore
       }
+      setAdminExpiresAt(session.expiresAt);
       setAdminUser(user);
       setIsAdminLoggedIn(true);
       setAdminUsername(user.displayName || user.email || 'Admin');
@@ -919,6 +945,12 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logoutAdmin = async () => {
+    // Hide the dashboard immediately, even if Firebase sign-out is delayed.
+    setAdminExpiresAt(null);
+    setAdminUser(null);
+    setIsAdminLoggedIn(false);
+    setAdminUsername(null);
+    try { localStorage.removeItem(STORAGE_KEYS.ADMIN_AUTH); } catch { /* ignore */ }
     try {
       const [{ auth }, { signOut }] = await Promise.all([
         loadFirebaseModule(),
@@ -935,6 +967,25 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
       localStorage.removeItem(STORAGE_KEYS.ADMIN_AUTH);
     }
   };
+
+  // Absolute deadline; activity and automatic token refresh never extend it.
+  useEffect(() => {
+    if (!isAdminLoggedIn || adminExpiresAt === null) return;
+    const expireIfDue = () => {
+      if (Date.now() >= adminExpiresAt) void logoutAdmin();
+    };
+    const timer = window.setTimeout(expireIfDue, Math.max(0, adminExpiresAt - Date.now()));
+    window.addEventListener('focus', expireIfDue);
+    window.addEventListener('pageshow', expireIfDue);
+    document.addEventListener('visibilitychange', expireIfDue);
+    expireIfDue();
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('focus', expireIfDue);
+      window.removeEventListener('pageshow', expireIfDue);
+      document.removeEventListener('visibilitychange', expireIfDue);
+    };
+  }, [isAdminLoggedIn, adminExpiresAt]);
 
   const [d1SyncError, setD1SyncError] = useState<string | null>(null);
 

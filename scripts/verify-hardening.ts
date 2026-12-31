@@ -298,6 +298,7 @@ async function createTestFirebaseJwtTools() {
     uid: string;
     admin: boolean;
     role: string;
+    authAge?: number;
   }): Promise<string> {
     const nowSec = Math.floor(Date.now() / 1000);
     const header = toBase64Url(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid }));
@@ -312,7 +313,7 @@ async function createTestFirebaseJwtTools() {
         admin: opts.admin,
         role: opts.role,
         iat: nowSec - 10,
-        auth_time: nowSec - 10,
+        auth_time: nowSec - (opts.authAge ?? 10),
         exp: nowSec + 3600,
       })
     );
@@ -509,6 +510,17 @@ async function runTests() {
       const adminHistoryJson = (await adminHistoryRes.json()) as any;
       assert.equal(adminHistoryJson.history.length, 1);
       assert.equal(adminHistoryJson.history[0].changedBy, 'admin@halabafc.et');
+    });
+
+    await test('Expired admin auth_time cannot be extended by a refreshed ID token', async () => {
+      const db = new HardeningSqliteD1Database();
+      const expired = await jwtTools.signToken({
+        email: 'admin@halabafc.et', uid: 'expired-admin', admin: true, role: 'admin', authAge: 601,
+      });
+      const res = await standingsGet(makeCtx(new Request('https://halabacitysc.com/api/standings?includeHistory=1', {
+        headers: { Authorization: `Bearer ${expired}` },
+      }), db));
+      assert.equal(res.status, 401);
     });
 
     await test('Protected write endpoints reject unauthenticated (401) and non-admin user tokens (403)', async () => {

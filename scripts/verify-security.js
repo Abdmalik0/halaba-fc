@@ -91,7 +91,8 @@ assert(
 
 // Scenario 7: Authorized administrator can log in
 assert(
-  contextContent.includes('const hasAdminRole = await verifyAdminPrivileges(user);') &&
+  contextContent.includes('const session = await verifyAdminPrivileges(user);') &&
+  contextContent.includes('session.isAdmin && session.expiresAt === null') &&
   contextContent.includes('setIsAdminLoggedIn(true);') &&
   contextContent.includes('signInWithEmailAndPassword(auth, cleanEmail, pass)'),
   'Authorized administrator can log in and gets authenticated correctly',
