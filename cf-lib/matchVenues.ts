@@ -1,7 +1,7 @@
 /** Public venue confidence: preserve stored/admin data, never silently invent a stadium.
  * Exact legacy seed values below lack independent confirmation or have conflicting sources.
- * Soccer Ethiopia lists the Round 4 venue blank; third-party feeds disagree. The league
- * programme and Soccer Ethiopia currently confirm Halaba rounds 1–3, 5–12 only.
+ * Round 4 is independently verified by ENA and Pan Africa Football (26–27 Oct 2026).
+ * The league programme and Soccer Ethiopia confirm other Halaba rounds 1–3, 5–12.
  * No future venue is inferred from the home team. Different stored values are untouched.
  */
 export const VENUE_TBC = 'Venue to be confirmed';
@@ -19,7 +19,6 @@ type VenueMatch = {
 };
 
 const UNVERIFIED_LEGACY_SEEDS: Record<string, [string, string, string, string]> = {
-  'm-epl-rd4': ['2026-10-26', 'wolaitta', 'halaba', 'Adama Science and Technology University Stadium'],
   'm-epl-rd13': ['2027-01-08', 'halaba', 'gamochencha', 'Halaba Stadium, Halaba Kulito'],
   'm-epl-rd14': ['2027-01-15', 'halaba', 'sidama', 'Halaba Stadium, Halaba Kulito'],
   'm-epl-rd15': ['2027-01-23', 'shaggar', 'halaba', 'Hawassa University Stadium'],
@@ -32,8 +31,22 @@ function isExactEplMatch(m: VenueMatch, id: string, date: string, home: string, 
     m.id === id && m.date === date && m.homeTeam?.id === home && m.awayTeam?.id === away;
 }
 
-export function publicMatchVenue(m: VenueMatch): string {
+/** Only replace the known legacy Round 4 value; preserve distinct admin-entered venues.
+ * https://www.ena.et/web/amh/w/amh_9819201
+ * https://panafricafootball.com/article/ethiopian-premier-league-mechal-top
+ */
+export function correctKnownHistoricalVenue(m: VenueMatch): string | null | undefined {
   const venue = m.venue?.trim();
+  if (m.status === 'FINISHED' && isExactEplMatch(m, 'm-epl-rd4', '2026-10-26', 'wolaitta', 'halaba') &&
+      (!venue || venue === VENUE_TBC || venue === VENUE_UNVERIFIED ||
+       venue === 'Adama Science and Technology University Stadium')) {
+    return 'Hawassa University Stadium';
+  }
+  return m.venue;
+}
+
+export function publicMatchVenue(m: VenueMatch): string {
+  const venue = correctKnownHistoricalVenue(m)?.trim();
   const legacy = UNVERIFIED_LEGACY_SEEDS[m.id];
   if (!venue || venue === VENUE_TBC || venue === VENUE_UNVERIFIED ||
       (legacy && isExactEplMatch(m, m.id, legacy[0], legacy[1], legacy[2]) && venue === legacy[3])) {
@@ -50,9 +63,10 @@ export function publicMatchSummary(m: VenueMatch): string {
     return 'Round 7: Halaba Ketema travelled to Addis Ababa Stadium to face Ethiopian Coffee SC (Bunna).';
   }
   if (isExactEplMatch(m, 'm-epl-rd4', '2026-10-26', 'wolaitta', 'halaba') &&
-      summary === 'Round 4 away trip against Wolaitta Dicha at Adama Science and Technology Stadium.' &&
-      publicMatchVenue(m) === VENUE_UNVERIFIED) {
-    return 'Round 4 away trip against Wolaitta Dicha.';
+      (summary === 'Round 4 away trip against Wolaitta Dicha at Adama Science and Technology Stadium.' ||
+       summary === 'Round 4 away trip against Wolaitta Dicha.') &&
+      publicMatchVenue(m) === 'Hawassa University Stadium') {
+    return 'Round 4 away trip against Wolaitta Dicha at Hawassa University Stadium.';
   }
   return summary;
 }

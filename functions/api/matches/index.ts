@@ -17,7 +17,7 @@ import {
 import { requireAdminAuth } from '../../../cf-lib/firebaseAuth';
 import { enforceApiRateLimit } from '../../../cf-lib/rateLimit';
 import { invalidateEdgeCachePaths, withPublicEdgeCache } from '../../../cf-lib/cache';
-import { VENUE_TBC, publicMatchSummary } from '../../../cf-lib/matchVenues';
+import { VENUE_TBC, publicMatchSummary, correctKnownHistoricalVenue } from '../../../cf-lib/matchVenues';
 import { toProxiedBadgeUrl } from '../../../cf-lib/sportsdb';
 
 const MATCHES_CACHE_CONTROL = 'public, max-age=60, s-maxage=120, stale-while-revalidate=300';
@@ -98,7 +98,7 @@ export function mapMatchRow(row: MatchRow) {
     competitionName: row.competition_name || 'Ethiopian Premier League',
     date: row.match_date || '',
     kickoffTime: row.kickoff_time || '15:00',
-    venue: row.venue || VENUE_TBC,
+    venue: correctKnownHistoricalVenue({ id: row.id, competition: row.competition || 'ETHIOPIAN_PREMIER_LEAGUE', date: row.match_date || '', homeTeam, awayTeam, status: row.status || 'UPCOMING', venue: row.venue }) || VENUE_TBC,
     homeTeam,
     awayTeam,
     status: row.status || 'UPCOMING',

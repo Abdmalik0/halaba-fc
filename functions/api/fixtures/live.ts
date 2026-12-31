@@ -6,7 +6,7 @@
  */
 
 import { PagesContext, ensureDb, safeJsonParse } from '../../../cf-lib/d1';
-import { VENUE_TBC, publicMatchSummary } from '../../../cf-lib/matchVenues';
+import { VENUE_TBC, publicMatchSummary, correctKnownHistoricalVenue } from '../../../cf-lib/matchVenues';
 import { withPublicEdgeCache } from '../../../cf-lib/cache';
 import { enforceApiRateLimit } from '../../../cf-lib/rateLimit';
 import {
@@ -85,7 +85,7 @@ async function readD1SeedMatches(context?: PagesContext): Promise<MatchFixtureRe
         ...(row.summary ? { summary: String(row.summary) } : {}),
       };
       if (!isSupersededLegacyFixture(seedRecord)) {
-        seeded.push({ ...seedRecord, ...(seedRecord.summary ? { summary: publicMatchSummary(seedRecord) } : {}) });
+        seeded.push({ ...seedRecord, venue: correctKnownHistoricalVenue(seedRecord) || VENUE_TBC, ...(seedRecord.summary ? { summary: publicMatchSummary(seedRecord) } : {}) });
       }
     }
     return seeded;

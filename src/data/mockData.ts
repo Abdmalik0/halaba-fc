@@ -141,7 +141,7 @@ export const initialMatches: Match[] = [
     competitionName: 'Ethiopian Premier League 2026/27 - Round 4',
     date: '2026-10-26',
     kickoffTime: '15:00',
-    venue: 'Adama Science and Technology University Stadium',
+    venue: 'Hawassa University Stadium',
     homeTeam: {
       id: 'wolaitta',
       name: 'Wolaitta Dicha',
