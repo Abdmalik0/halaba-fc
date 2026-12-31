@@ -20,7 +20,7 @@ import { SponsorAutoSlider } from '../components/SponsorAutoSlider';
 import { AppStoreInstallCard } from '../components/pwa/AppStoreInstallCard';
 import {
   getLocalizedTeamName,
-  getLocalizedVenue,
+  getLocalizedMatchVenue,
   getLocalizedCategory,
   getLocalizedPersonName,
 } from '../utils/localization';
@@ -132,7 +132,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   const awayNextShort = nextMatch
     ? formatTeamName(nextMatch.awayTeam?.id, awayNextTeam, language)
     : '';
-  const nextVenue = nextMatch ? getLocalizedVenue(nextMatch.venue, language) : '';
+  const nextVenue = nextMatch ? getLocalizedMatchVenue(nextMatch, language) : '';
 
   const homeLatestTeam = latestResult
     ? getLocalizedTeamName(latestResult.homeTeam?.id, latestResult.homeTeam?.name, language)

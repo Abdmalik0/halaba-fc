@@ -1,3 +1,4 @@
+import { publicMatchVenue, VENUE_TBC, VENUE_UNVERIFIED } from '../../cf-lib/matchVenues';
 import { Language } from '../types';
 
 export const teamTranslations: Record<string, Record<Language, string>> = {
@@ -224,6 +225,8 @@ export const getLocalizedDepartment = (dept: string, lang: Language = 'en'): str
 };
 
 export const venueTranslations: Record<string, Record<Language, string>> = {
+  [VENUE_TBC]: { en: VENUE_TBC, am: 'የጨዋታ ሜዳው ገና አልተረጋገጠም', om: 'Istaadiyeemiin ammallee hin mirkanoofne' },
+  [VENUE_UNVERIFIED]: { en: VENUE_UNVERIFIED, am: 'የጨዋታ ሜዳው አልተረጋገጠም', om: 'Istaadiyeemiin hin mirkanoofne' },
   'Halaba Stadium, Halaba Kulito': { en: 'Halaba International Stadium, Halaba Kulito', am: 'ሀላባ ኢንተርናሽናል ስታዲየም፣ ሀላባ ቁሊቶ', om: 'Istaadiyeemii Idil-Addunyaa Halabaa, Halaba Qulitoo' },
   'Halaba International Stadium': { en: 'Halaba International Stadium, Halaba Kulito', am: 'ሀላባ ኢንተርናሽናል ስታዲየም፣ ሀላባ ቁሊቶ', om: 'Istaadiyeemii Idil-Addunyaa Halabaa, Halaba Qulitoo' },
   'Halaba Stadium': { en: 'Halaba International Stadium', am: 'ሀላባ ኢንተርናሽናል ስታዲየም', om: 'Istaadiyeemii Idil-Addunyaa Halabaa' },
@@ -332,3 +335,5 @@ export const getFormBadgeLocalized = (formChar: string, lang: Language = 'en'): 
   }
   return formChar;
 };
+
+export const getLocalizedMatchVenue = (match: Parameters<typeof publicMatchVenue>[0], lang: Language = 'en'): string => getLocalizedVenue(publicMatchVenue(match), lang);

@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import {
   getLocalizedTeamName,
-  getLocalizedVenue,
+  getLocalizedMatchVenue,
   getLocalizedRound,
 } from '../utils/localization';
 
@@ -190,7 +190,7 @@ export const ClubDossierModal: React.FC<ClubDossierModalProps> = ({ isOpen, onCl
               {premierLeagueMatches.map((m) => {
                 const homeName = getLocalizedTeamName(m.homeTeam?.id, m.homeTeam?.name, language);
                 const awayName = getLocalizedTeamName(m.awayTeam?.id, m.awayTeam?.name, language);
-                const venue = getLocalizedVenue(m.venue, language);
+                const venue = getLocalizedMatchVenue(m, language);
                 const roundText = getLocalizedRound(m.round, language);
 
                 return (

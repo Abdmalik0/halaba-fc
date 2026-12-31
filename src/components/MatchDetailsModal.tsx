@@ -1,3 +1,4 @@
+import { publicMatchSummary } from '../../cf-lib/matchVenues';
 import React from 'react';
 import { Match } from '../types';
 import { EthiopianClubLogo } from './EthiopianClubLogo';
@@ -5,7 +6,7 @@ import { useClub } from '../context/ClubContext';
 import { X, Calendar, MapPin, User, Users, Shield, Clock } from 'lucide-react';
 import {
   getLocalizedTeamName,
-  getLocalizedVenue,
+  getLocalizedMatchVenue,
   getLocalizedPersonName,
   getLocalizedCompetition,
 } from '../utils/localization';
@@ -22,7 +23,7 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({ match, onC
 
   const homeName = getLocalizedTeamName(match.homeTeam?.id, match.homeTeam?.name, language);
   const awayName = getLocalizedTeamName(match.awayTeam?.id, match.awayTeam?.name, language);
-  const venue = getLocalizedVenue(match.venue, language);
+  const venue = getLocalizedMatchVenue(match, language);
   const compName = getLocalizedCompetition(match.competitionName || match.competition, language);
 
   return (
@@ -192,13 +193,13 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({ match, onC
           )}
 
           {/* Match Summary / Recap */}
-          {match.summary && (
+          {publicMatchSummary(match) && (
             <div className="p-4 rounded-xl bg-neutral-950/60 border border-neutral-800 text-xs sm:text-sm text-neutral-300 leading-relaxed">
               <strong className="text-white block mb-1 font-sports uppercase text-xs tracking-wider">
                 {language === 'am' ? 'የጨዋታው ማጠቃለያ፡' : 'Match Summary:'}
               </strong>
               {language === 'am'
-                ? match.summary
+                ? publicMatchSummary(match)
                     .replace(/Halaba Ketema/g, 'ሀላባ ከተማ')
                     .replace(/Fasil Kenema/g, 'ፋሲል ከነማ')
                     .replace(/Bahir Dar Kenema/g, 'ባሕር ዳር ከነማ')
@@ -207,7 +208,7 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({ match, onC
                     .replace(/Yonatan Hailu/g, 'ዮናታን ኃይሉ')
                     .replace(/draw/g, 'አቻ')
                     .replace(/Round/g, 'ሳምንት')
-                : match.summary}
+                : publicMatchSummary(match)}
             </div>
           )}
         </div>

@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import {
   getLocalizedTeamName,
-  getLocalizedVenue,
+  getLocalizedMatchVenue,
   getLocalizedCompetition,
   getLocalizedRound,
 } from '../utils/localization';
@@ -166,7 +166,7 @@ export const FixturesPage: React.FC<FixturesPageProps> = ({ onOpenMatchModal }) 
             const awayName = getLocalizedTeamName(match.awayTeam?.id, match.awayTeam?.name, language);
             const homeShort = formatTeamName(match.homeTeam?.id, homeName, language);
             const awayShort = formatTeamName(match.awayTeam?.id, awayName, language);
-            const venue = getLocalizedVenue(match.venue, language);
+            const venue = getLocalizedMatchVenue(match, language);
             const roundText = getLocalizedRound(match.round, language);
             const compName = getLocalizedCompetition(match.competitionName || match.competition, language);
 

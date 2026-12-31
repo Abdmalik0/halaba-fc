@@ -1,3 +1,4 @@
+import { publicMatchVenue, VENUE_TBC, VENUE_UNVERIFIED } from '../../cf-lib/matchVenues';
 import type {
   ClubInfo,
   Language,
@@ -95,6 +96,7 @@ function mapMatchToSportsEventJsonLd(match: Match): Record<string, unknown> {
   const homeName = match.homeTeam?.name || 'Home Team';
   const awayName = match.awayTeam?.name || 'Away Team';
   const startDate = formatEatStartIso(match.date, match.kickoffTime);
+  const venue = publicMatchVenue(match);
   const eventStatus =
     match.status === 'POSTPONED'
       ? 'https://schema.org/EventPostponed'
@@ -108,15 +110,9 @@ function mapMatchToSportsEventJsonLd(match: Match): Record<string, unknown> {
     eventStatus,
     eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
     url: `${SITE_ORIGIN}/fixtures`,
-    location: {
-      '@type': 'Place',
-      name: match.venue || 'Halaba Stadium',
-      address: {
-        '@type': 'PostalAddress',
-        addressLocality: 'Halaba Kulito',
-        addressCountry: 'ET',
-      },
-    },
+    ...(venue !== VENUE_TBC && venue !== VENUE_UNVERIFIED ? {
+      location: { '@type': 'Place', name: venue, address: { '@type': 'PostalAddress', addressCountry: 'ET' } },
+    } : {}),
     homeTeam: {
       '@type': 'SportsTeam',
       name: homeName,
