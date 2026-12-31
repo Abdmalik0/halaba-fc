@@ -120,7 +120,8 @@ assert(
 // Scenario 10: Existing membership records remain intact
 assert(
   !rulesContent.includes('delete: if true') &&
-  !contextContent.includes('localStorage.removeItem(STORAGE_KEYS.MEMBERSHIPS)') &&
+  rulesContent.includes('match /memberships/{membershipId} {') &&
+  contextContent.includes("const membershipsRef = collection(db, 'memberships');") &&
   contextContent.includes('setMemberships(liveMemberships)'),
   'Existing membership records and collection names remain intact',
   'No destructive deletion of membership records or collection renames'
@@ -141,7 +142,8 @@ assert(
   adminPageContent.includes('if (!isAdminLoggedIn)') &&
   adminPageContent.includes('/* UNAUTHORIZED ACCESS GATE FOR NORMAL AUTHENTICATED USERS */') &&
   adminPageContent.includes('/* STRICT LOGIN-ONLY GATE USING FIREBASE AUTHENTICATION */') &&
-  contextContent.includes('if (!isAdminLoggedIn) {\n      return;\n    }\n\n    const membershipsRef = collection(db, \'memberships\');'),
+  contextContent.includes("if (!isActive || !isAdminLoggedIn) return;\n\n        const membershipsRef = collection(db, 'memberships');") &&
+  contextContent.includes('document.addEventListener(\'visibilitychange\', expireIfDue)'),
   'Direct navigation to #admin or /admin is protected against unauthorized access and data leakage',
   'AdminPage gates direct URL access with double barrier, and memberships listener will not fire for non-admins'
 );
