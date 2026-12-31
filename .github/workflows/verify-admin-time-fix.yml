@@ -1,0 +1,20 @@
+name: Verify HALABA admin session and kickoff time
+on:
+  push:
+    branches: [fix/admin-session-ethiopian-time]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --legacy-peer-deps
+      - run: npm run lint
+      - run: npx tsx scripts/verify-admin-session-time.ts
+      - run: npx tsx scripts/verify-hardening.ts
+      - run: node scripts/verify-security.js
+      - run: npm run build

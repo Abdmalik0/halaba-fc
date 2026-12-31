@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import { adminSessionExpiresAt } from '../cf-lib/adminSession';
+import { formatEthiopianKickoff } from '../src/utils/ethiopianKickoff';
+const now = 1_800_000_000_000;
+assert.equal(adminSessionExpiresAt(now / 1000 - 599, now), now + 1000);
+assert.equal(adminSessionExpiresAt(now / 1000 - 600, now), null);
+assert.equal(adminSessionExpiresAt(undefined, now), null);
+assert.equal(adminSessionExpiresAt(now / 1000 + 301, now), null);
+assert.equal(formatEthiopianKickoff('16:00', 'en'), '10:00 day (Ethiopian time)');
+assert.equal(formatEthiopianKickoff('06:00', 'en'), '12:00 day (Ethiopian time)');
+assert.equal(formatEthiopianKickoff('18:30', 'en'), '12:30 night (Ethiopian time)');
+assert.equal(formatEthiopianKickoff('00:00', 'en'), '6:00 night (Ethiopian time)');
+assert.equal(formatEthiopianKickoff('23:59:00', 'en'), '5:59 night (Ethiopian time)');
+assert.equal(formatEthiopianKickoff('16:00', 'am'), '10:00 ቀን (የኢትዮጵያ ሰዓት)');
+assert.equal(formatEthiopianKickoff('16:00', 'om'), '10:00 guyyaa (sa’aatii Itoophiyaa)');
+assert.equal(formatEthiopianKickoff('25:99', 'en'), '25:99');
+console.log('Admin session boundary and Ethiopian kickoff checks passed.');

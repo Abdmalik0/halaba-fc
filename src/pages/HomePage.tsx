@@ -28,6 +28,7 @@ import { formatTeamName } from '../utils/formatTeamName';
 import { getSafeImageUrl } from '../utils/url';
 import { getPageHref } from '../utils/seo';
 import { Language } from '../types';
+import { formatEthiopianKickoff } from '../utils/ethiopianKickoff';
 
 interface HomePageProps {
   onOpenMatchModal: (matchId: string) => void;
@@ -54,18 +55,6 @@ function formatFixtureDateDisplay(dateStr: string, language: Language): string {
       timeZone: 'UTC',
     })
     .toUpperCase();
-}
-
-function formatKickoffDisplay(timeStr?: string): string {
-  if (!timeStr) return 'TBD';
-  const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})/);
-  if (!match) return timeStr;
-  const hour24 = Number(match[1]);
-  const minutes = match[2];
-  if (Number.isNaN(hour24) || hour24 > 23) return timeStr;
-  const period = hour24 >= 12 ? 'PM' : 'AM';
-  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
-  return `${hour12}:${minutes} ${period}`;
 }
 
 export const HomePage: React.FC<HomePageProps> = ({
@@ -102,7 +91,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const getMatchSortMs = (m: { date?: string; kickoffTime?: string }): number => {
     const time = m.kickoffTime ? `${m.kickoffTime.slice(0, 5)}:00` : '15:00:00';
-    const ms = new Date(`${m.date || ''}T${time}`).getTime();
+    const ms = new Date(`${m.date || ''}T${time}+03:00`).getTime();
     return Number.isNaN(ms) ? new Date(m.date || 0).getTime() : ms;
   };
   const yesterdayCutoffMs = Date.now() - 24 * 60 * 60 * 1000;
@@ -112,7 +101,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const currentOrFutureOpenMatches = allOpenHalabaMatches.filter((m) => {
     if (m.status === 'LIVE') return true;
-    const matchMs = new Date(`${m.date}T${(m.kickoffTime || '23:59').slice(0, 5)}:00`).getTime();
+    const matchMs = new Date(`${m.date}T${(m.kickoffTime || '23:59').slice(0, 5)}:00+03:00`).getTime();
     return Number.isNaN(matchMs) ? true : matchMs >= yesterdayCutoffMs;
   });
 
@@ -160,7 +149,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const isNextMatchLive = nextMatch?.status === 'LIVE';
   const formattedNextDate = nextMatch ? formatFixtureDateDisplay(nextMatch.date, language) : '';
-  const formattedNextTime = nextMatch ? formatKickoffDisplay(nextMatch.kickoffTime) : '';
+  const formattedNextTime = nextMatch ? formatEthiopianKickoff(nextMatch.kickoffTime, language) : '';
 
   const heroImageBase =
     typeof window !== 'undefined' &&
@@ -344,9 +333,9 @@ export const HomePage: React.FC<HomePageProps> = ({
                         <Calendar className="w-4 h-4 text-neutral-300 shrink-0" />
                         <span>{formattedNextDate}</span>
                       </div>
-                      <div className="flex items-center gap-2 font-sans font-semibold text-neutral-200 whitespace-nowrap">
+                      <div className="flex items-start gap-2 font-sans font-semibold text-neutral-200 min-w-0">
                         <Clock className="w-4 h-4 text-neutral-300 shrink-0" />
-                        <span>{formattedNextTime}</span>
+                        <span className="min-w-0 break-words">{formattedNextTime}</span>
                       </div>
                       <div className="hidden md:flex items-center gap-2 text-xs sm:text-sm text-neutral-300 min-w-0">
                         <MapPin className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
