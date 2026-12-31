@@ -333,9 +333,9 @@ export const HomePage: React.FC<HomePageProps> = ({
                         <Calendar className="w-4 h-4 text-neutral-300 shrink-0" />
                         <span>{formattedNextDate}</span>
                       </div>
-                      <div className="flex items-center gap-2 font-sans font-semibold text-neutral-200 whitespace-nowrap">
+                      <div className="flex items-start gap-2 font-sans font-semibold text-neutral-200 min-w-0">
                         <Clock className="w-4 h-4 text-neutral-300 shrink-0" />
-                        <span>{formattedNextTime}</span>
+                        <span className="min-w-0 break-words">{formattedNextTime}</span>
                       </div>
                       <div className="hidden md:flex items-center gap-2 text-xs sm:text-sm text-neutral-300 min-w-0">
                         <MapPin className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
