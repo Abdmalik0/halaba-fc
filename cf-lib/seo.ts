@@ -1,3 +1,4 @@
+import { publicMatchVenue, VENUE_TBC, VENUE_UNVERIFIED } from './matchVenues';
 /**
  * Edge SEO, Structured Data (JSON-LD), Sitemap, and Crawler Prerender Helpers
  * for HALABA City FC (ሀላባ ከተማ እግርኳስ ክለብ / በርበሬዎቹ).
@@ -275,7 +276,7 @@ export async function loadEdgeClubSnapshot(
   try {
     const matchRes = await db
       .prepare(
-        `SELECT id, competition_name, match_date, kickoff_time, venue, home_team_json,
+        `SELECT id, competition, competition_name, match_date, kickoff_time, venue, home_team_json,
                 away_team_json, status, score_json, round, updated_at
          FROM matches
          ORDER BY match_date DESC
@@ -316,7 +317,10 @@ export async function loadEdgeClubSnapshot(
         competitionName: String(row.competition_name || 'Ethiopian Premier League'),
         date: String(row.match_date || ''),
         kickoffTime: String(row.kickoff_time || '15:00'),
-        venue: String(row.venue || 'Halaba Stadium'),
+        venue: publicMatchVenue({
+          id: String(row.id || ''), competition: String(row.competition || ''), date: String(row.match_date || ''),
+          homeTeam: home, awayTeam: away, status: String(row.status || 'UPCOMING'), venue: String(row.venue || ''),
+        }),
         homeName,
         awayName,
         homeIsHalaba,
@@ -536,15 +540,12 @@ function matchToSportsEventJsonLd(m: EdgeMatchSnapshot): Record<string, unknown>
         : 'https://schema.org/EventScheduled',
     eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
     url: `${CANONICAL_ORIGIN}/fixtures`,
-    location: {
-      '@type': 'Place',
-      name: m.venue || 'Halaba Stadium',
-      address: {
-        '@type': 'PostalAddress',
-        addressLocality: 'Halaba Kulito',
-        addressCountry: 'ET',
+    ...(m.venue && m.venue !== VENUE_TBC && m.venue !== VENUE_UNVERIFIED ? {
+      location: {
+        '@type': 'Place', name: m.venue,
+        address: { '@type': 'PostalAddress', addressCountry: 'ET' },
       },
-    },
+    } : {}),
     homeTeam: { '@type': 'SportsTeam', name: m.homeName },
     awayTeam: { '@type': 'SportsTeam', name: m.awayName },
     organizer: {

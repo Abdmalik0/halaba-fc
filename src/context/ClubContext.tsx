@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import type { User } from 'firebase/auth';
+import { VENUE_TBC } from '../../cf-lib/matchVenues';
 import { adminSessionExpiresAt } from '../../cf-lib/adminSession';
 import {
   apiFetchJson,
@@ -402,7 +403,7 @@ export function mergeMatchesPreservingCustom(
         ...current,
         ...incoming,
         id: current.id,
-        venue: incoming.venue || current.venue,
+        venue: !teamsChanged && current.date === incoming.date && current.venue && current.venue !== VENUE_TBC ? current.venue : incoming.venue || VENUE_TBC,
         liveMinute: incoming.status === 'LIVE' ? incoming.liveMinute ?? current.liveMinute : undefined,
         livePeriod: incoming.status === 'LIVE' ? incoming.livePeriod ?? current.livePeriod : undefined,
         summary:
@@ -1133,7 +1134,7 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
           competitionName: data.competitionName || 'Ethiopian Premier League',
           date: data.date || '',
           kickoffTime: data.kickoffTime || '15:00',
-          venue: data.venue || 'Hawassa University Stadium',
+          venue: data.venue || VENUE_TBC,
           homeTeam: data.homeTeam || { id: 'halaba', name: 'Halaba Ketema', isHalaba: true },
           awayTeam: data.awayTeam || { id: 'away', name: 'Away Team', isHalaba: false },
           status: normalizedStatus,

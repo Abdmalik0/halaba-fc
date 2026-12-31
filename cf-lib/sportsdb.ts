@@ -1,3 +1,4 @@
+import { VENUE_TBC } from './matchVenues';
 /**
  * Shared TheSportsDB standings fetcher & normalizer for HALABA City FC.
  * Supports strict validation so failed upstream API calls never overwrite stored D1 standings.
@@ -486,36 +487,15 @@ export function parseSportsDbMatchStatus(
   };
 }
 
-const ADDIS_ABABA_CLUBS = new Set([
-  'bunna',
-  'electric',
-  'saintgeorge',
-  'defence',
-  'cbe_sa',
-  'insurance',
-]);
-
+// A club's home city is not a match venue. Preserve a stored value for
+// an identical fixture, then use the event's own venue, otherwise TBC.
 export function resolveAuthoritativeEplVenue(
-  homeTeamId: string,
+  _homeTeamId: string,
   sportsDbVenue?: string | null,
   existingVenue?: string | null
 ): string {
-  if (homeTeamId === 'halaba') {
-    return 'Halaba Stadium, Halaba Kulito';
-  }
-  if (ADDIS_ABABA_CLUBS.has(homeTeamId)) {
-    return 'Addis Ababa Stadium';
-  }
-  if (homeTeamId === 'hosaena') {
-    return existingVenue || 'Abiy Hersamo Stadium, Hossana';
-  }
-  if (homeTeamId === 'hawassa' || homeTeamId === 'sidama') {
-    return 'Hawassa University Stadium';
-  }
-  if (homeTeamId === 'gamochencha') {
-    return existingVenue || 'Arba Minch University Stadium';
-  }
-  return existingVenue || sportsDbVenue || 'Hawassa University Stadium';
+  const stored = existingVenue?.trim();
+  return (stored && stored !== VENUE_TBC ? stored : undefined) || sportsDbVenue?.trim() || VENUE_TBC;
 }
 
 export async function fetchOfficialSportsDbStandings(options?: {
@@ -1311,12 +1291,12 @@ export async function fetchOfficialHalabaFixtures(options?: {
         (normalizeEplId(existing.homeTeam?.name || '', existing.homeTeam?.id) !== homeTeam.id ||
           normalizeEplId(existing.awayTeam?.name || '', existing.awayTeam?.id) !== awayTeam.id)
     );
+    const matchDate = String(e.dateEvent || existing?.date || '');
     const authoritativeVenue = resolveAuthoritativeEplVenue(
       homeTeam.id,
       e.strVenue,
-      existing && !teamsChanged ? existing.venue : undefined
+      existing && !teamsChanged && existing.date === matchDate ? existing.venue : undefined
     );
-    const matchDate = String(e.dateEvent || existing?.date || '');
 
     const transitionedToFinished =
       parsedState.status === 'FINISHED' &&

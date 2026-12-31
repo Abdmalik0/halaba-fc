@@ -17,6 +17,7 @@ import {
 import { requireAdminAuth } from '../../../cf-lib/firebaseAuth';
 import { enforceApiRateLimit } from '../../../cf-lib/rateLimit';
 import { invalidateEdgeCachePaths, withPublicEdgeCache } from '../../../cf-lib/cache';
+import { VENUE_TBC, publicMatchSummary } from '../../../cf-lib/matchVenues';
 import { toProxiedBadgeUrl } from '../../../cf-lib/sportsdb';
 
 const MATCHES_CACHE_CONTROL = 'public, max-age=60, s-maxage=120, stale-while-revalidate=300';
@@ -97,7 +98,7 @@ export function mapMatchRow(row: MatchRow) {
     competitionName: row.competition_name || 'Ethiopian Premier League',
     date: row.match_date || '',
     kickoffTime: row.kickoff_time || '15:00',
-    venue: row.venue || 'Hawassa University Stadium',
+    venue: row.venue || VENUE_TBC,
     homeTeam,
     awayTeam,
     status: row.status || 'UPCOMING',
@@ -110,7 +111,7 @@ export function mapMatchRow(row: MatchRow) {
     ...(row.live_period ? { livePeriod: row.live_period } : {}),
     ...(Array.isArray(liveEvents) ? { liveEvents } : {}),
     ...(Array.isArray(scorers) ? { scorers } : {}),
-    ...(row.summary ? { summary: row.summary } : {}),
+    ...(row.summary ? { summary: publicMatchSummary({ id: row.id, competition: row.competition || 'ETHIOPIAN_PREMIER_LEAGUE', date: row.match_date || '', homeTeam, awayTeam, venue: row.venue, status: row.status || 'UPCOMING', summary: row.summary }) } : {}),
   };
 }
 
@@ -200,7 +201,7 @@ function validateMatchPayload(input: Record<string, unknown>, requireId = false)
       competition_name: cleanString(input.competitionName, 256) || 'Ethiopian Premier League',
       match_date: date,
       kickoff_time: cleanString(input.kickoffTime, 32) || '15:00',
-      venue: cleanString(input.venue, 256) || 'Halaba Stadium, Halaba Kulito',
+      venue: cleanString(input.venue, 256) || VENUE_TBC,
       home_team_json: JSON.stringify(homeTeamValidated.team),
       away_team_json: JSON.stringify(awayTeamValidated.team),
       status,
@@ -431,8 +432,13 @@ export async function onRequestPost(context: PagesContext) {
       for (const rec of uniqueIncoming) {
         const directMatch = existingById.get(rec.id);
         if (directMatch) {
-          if (!isMatchRecordEqualToExisting(directMatch, rec)) {
-            recordsToWrite.push(rec);
+          const sameIdentity = directMatch.competition === rec.competition &&
+            normalizeMatchSignature(directMatch.match_date, directMatch.home_team_json, directMatch.away_team_json) ===
+            normalizeMatchSignature(rec.match_date, rec.home_team_json, rec.away_team_json);
+          const stored = directMatch.venue?.trim();
+          const target = sameIdentity && stored && stored !== VENUE_TBC ? { ...rec, venue: stored } : rec;
+          if (!isMatchRecordEqualToExisting(directMatch, target)) {
+            recordsToWrite.push(target);
           }
           continue;
         }
@@ -440,7 +446,10 @@ export async function onRequestPost(context: PagesContext) {
         const sameFixtureExisting = sig ? existingBySig.get(sig) : undefined;
         if (sameFixtureExisting) {
           // Update the canonical existing row ID instead of inserting a duplicate match row
-          const targetRec = { ...rec, id: sameFixtureExisting.id };
+          const stored = sameFixtureExisting.venue?.trim();
+          const targetRec = { ...rec, id: sameFixtureExisting.id,
+            ...(sameFixtureExisting.competition === rec.competition && stored && stored !== VENUE_TBC ? { venue: stored } : {}),
+          };
           if (!isMatchRecordEqualToExisting(sameFixtureExisting, targetRec)) {
             recordsToWrite.push(targetRec);
           }

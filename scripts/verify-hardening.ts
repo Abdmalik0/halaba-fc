@@ -803,6 +803,22 @@ async function runTests() {
       );
     });
 
+    await test('Bulk fixture sync preserves a stored venue for the same date and teams', async () => {
+      const db = new HardeningSqliteD1Database();
+      const fixture = { id: 'match-venue-test', competition: 'ETHIOPIAN_PREMIER_LEAGUE', date: '2026-12-29',
+        kickoffTime: '16:00', venue: 'Admin confirmed stadium',
+        homeTeam: { id: 'halaba', name: 'Halaba City', isHalaba: true },
+        awayTeam: { id: 'hawassa', name: 'Hawassa', isHalaba: false }, status: 'UPCOMING' };
+      const request = (body: unknown) => makeCtx(new Request('https://halaba-fc.pages.dev/api/matches', {
+        method: 'POST', headers: { 'Content-Type':'application/json', Authorization:`Bearer ${adminToken}` },
+        body: JSON.stringify(body),
+      }), db);
+      assert.equal((await matchesPost(request(fixture))).status, 201);
+      assert.equal((await matchesPost(request({ action:'bulkSync', matches:[{...fixture,venue:'Incorrect upstream stadium'}] }))).status, 200);
+      const row = db.sqlite.prepare('SELECT venue FROM matches WHERE id = ?').get(fixture.id) as any;
+      assert.equal(row.venue, fixture.venue);
+    });
+
     await test('Products endpoint masks unexpected D1 internal errors with generic HTTP 500', async () => {
       const db = new HardeningSqliteD1Database();
       // Drop required column or force internal failure after schema detection by throwing in D1

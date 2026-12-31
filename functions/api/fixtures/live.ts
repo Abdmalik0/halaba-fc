@@ -6,6 +6,7 @@
  */
 
 import { PagesContext, ensureDb, safeJsonParse } from '../../../cf-lib/d1';
+import { VENUE_TBC, publicMatchSummary } from '../../../cf-lib/matchVenues';
 import { withPublicEdgeCache } from '../../../cf-lib/cache';
 import { enforceApiRateLimit } from '../../../cf-lib/rateLimit';
 import {
@@ -71,7 +72,7 @@ async function readD1SeedMatches(context?: PagesContext): Promise<MatchFixtureRe
         competitionName: String(row.competition_name || 'Ethiopian Premier League'),
         date: String(row.match_date || ''),
         kickoffTime: String(row.kickoff_time || '15:00'),
-        venue: String(row.venue || 'Halaba Stadium, Halaba Kulito'),
+        venue: String(row.venue || VENUE_TBC),
         homeTeam,
         awayTeam,
         status,
@@ -84,7 +85,7 @@ async function readD1SeedMatches(context?: PagesContext): Promise<MatchFixtureRe
         ...(row.summary ? { summary: String(row.summary) } : {}),
       };
       if (!isSupersededLegacyFixture(seedRecord)) {
-        seeded.push(seedRecord);
+        seeded.push({ ...seedRecord, ...(seedRecord.summary ? { summary: publicMatchSummary(seedRecord) } : {}) });
       }
     }
     return seeded;
