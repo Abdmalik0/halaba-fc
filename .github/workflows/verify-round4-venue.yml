@@ -1,0 +1,19 @@
+name: Verify HALABA round 4 venue correction
+on:
+  push:
+    branches: [fix/round4-confirmed-venue]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --legacy-peer-deps
+      - run: npm run lint
+      - run: npx tsx scripts/verify-match-venues.ts
+      - run: npx tsx scripts/verify-hardening.ts
+      - run: npm run build
