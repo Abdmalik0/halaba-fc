@@ -1,0 +1,19 @@
+name: Verify HALABA Amharic shop stock labels
+on:
+  push:
+    branches: [fix/shop-amharic-stock-labels]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --legacy-peer-deps
+      - run: |
+          npx tsx -e "import assert from 'node:assert/strict'; import { translations } from './src/translations/index.ts'; assert.equal(translations.am.inStockLabel,'ይገኛል'); assert.equal(translations.am.outOfStockLabel,'ተሽጦ አልቋል'); assert.equal(translations.en.inStockLabel,'In Stock'); assert.equal(translations.en.outOfStockLabel,'Sold Out'); assert.equal(translations.om.inStockLabel,'Gabaa irra Jira'); assert.equal(translations.om.outOfStockLabel,'Dhumateera');"
+      - run: npm run lint
+      - run: npm run build
